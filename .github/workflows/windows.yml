@@ -1,0 +1,26 @@
+name: Eclipse Windows x64
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Extract project sources
+        run: python -m zipfile -e eclipse-source.zip .
+      - name: Compile desktop application and installer and run startup checks
+        run: python build_release.py
+      - name: Verify executable resources and hashes
+        run: |
+          python tests/verify_release.py dist/Setup.exe
+          Get-FileHash dist/Setup.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eclipse-Windows-x64
+          path: dist/Setup.exe
+          if-no-files-found: error
+          retention-days: 7

@@ -22,6 +22,7 @@ jobs:
           }
           $svc = Get-Service WinDefend
           if ($svc.Status -ne 'Running') { Set-Service WinDefend -StartupType Automatic; Start-Service WinDefend }
+          Set-MpPreference -DisableRealtimeMonitoring $false
           Update-MpSignature
           $s = Get-MpComputerStatus
           $s | Format-List AMServiceEnabled, AntivirusEnabled, AMEngineVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated, RealTimeProtectionEnabled
@@ -30,12 +31,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.0.1 --pattern Setup.exe --dir scan-input
+          gh release download v1.0.1 --pattern Setup.exe --dir C:/EclipseScan
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $h = (Get-FileHash scan-input/Setup.exe).Hash
+          $h = (Get-FileHash C:/EclipseScan/Setup.exe).Hash
           if ($h -ne '719C46F89CA69090593FA89D3D2B1E3728D6018F8F795A3B3858C0DB66E29DB2') { throw 'Release SHA-256 mismatch' }
           python -m zipfile -e eclipse-source.zip project
-          python -c "import sys,io,zipfile,pathlib; sys.path.insert(0,'project/tests'); from verify_release import Assembly; d=pathlib.Path('scan-input'); z=zipfile.ZipFile(io.BytesIO(Assembly((d/'Setup.exe').read_bytes()).resources['Eclipse.Payload.zip'])); (d/'Eclipse.exe').write_bytes(z.read('app/Eclipse.exe'))"
+          python -c "import sys,io,zipfile,pathlib; sys.path.insert(0,'project/tests'); from verify_release import Assembly; d=pathlib.Path('C:/EclipseScan'); z=zipfile.ZipFile(io.BytesIO(Assembly((d/'Setup.exe').read_bytes()).resources['Eclipse.Payload.zip'])); (d/'Eclipse.exe').write_bytes(z.read('app/Eclipse.exe'))"
       - name: Scan each exact binary
         shell: powershell
         run: |
@@ -44,12 +45,14 @@ jobs:
           if (!$mp) { $mp = Get-Item "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
           $blocked = $false
           foreach ($n in 'Eclipse.exe','Setup.exe') {
-            $p = (Resolve-Path "scan-input/$n").Path
+            $p = (Resolve-Path "C:/EclipseScan/$n").Path
             Get-FileHash $p | Format-List
-            & $mp.FullName -Scan -ScanType 3 -File $p
-            if ($LASTEXITCODE -ne 0 -or !(Test-Path $p)) { $blocked = $true }
+            $result = & $mp.FullName -Scan -ScanType 3 -File $p
+            $code = $LASTEXITCODE
+            $result | Write-Output
+            if ($code -ne 0 -or ($result -join " ") -notmatch "found no threats" -or !(Test-Path $p)) { $blocked = $true }
           }
-          if ($blocked -or (Get-MpThreatDetection | Where-Object {($_.Resources -join ' ') -match 'scan-input'})) { throw 'Defender reported a detection or an incomplete scan' }
+          if ($blocked -or (Get-MpThreatDetection | Where-Object {($_.Resources -join ' ') -match 'EclipseScan'})) { throw 'Defender reported a detection or an incomplete scan' }
       - name: Report Defender events
         if: always()
         shell: powershell

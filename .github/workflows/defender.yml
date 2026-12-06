@@ -23,6 +23,12 @@ jobs:
           $svc = Get-Service WinDefend
           if ($svc.Status -ne 'Running') { Set-Service WinDefend -StartupType Automatic; Start-Service WinDefend }
           Set-MpPreference -DisableRealtimeMonitoring $false
+          # Hosted build images can exclude executable files across the system. Restore full coverage in this disposable job.
+          $prefs = Get-MpPreference
+          foreach ($kind in 'ExclusionExtension','ExclusionPath','ExclusionProcess') {
+            $items = @($prefs.$kind | Where-Object { $_ -and $_ -notlike '*N/A*' })
+            if ($items.Count) { $argsToRemove = @{}; $argsToRemove[$kind] = $items; Remove-MpPreference @argsToRemove }
+          }
           Update-MpSignature
           $s = Get-MpComputerStatus
           $s | Format-List AMServiceEnabled, AntivirusEnabled, AMEngineVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated, RealTimeProtectionEnabled

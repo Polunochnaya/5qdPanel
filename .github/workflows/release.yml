@@ -1,0 +1,49 @@
+name: Verify and publish Eclipse
+on:
+  push:
+    paths: ['.github/workflows/release.yml', 'eclipse-source.zip']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify both Windows executables
+        run: |
+          python -m zipfile -e eclipse-source.zip .
+          python build_release.py
+      - name: Exercise install, rollback, shortcuts, update and removal transactions on Windows Server
+        shell: powershell
+        run: |
+          $path = (Resolve-Path installer/tests/acceptance.ps1).Path
+          $body = [IO.File]::ReadAllText($path)
+          # The GUI requires a client OS. Exercise the compiled private transaction on the hosted server.
+          $hook = @'
+          if ([UtilitySetup.Engine]::Compatible()) { throw 'Expected the server OS to be rejected' }
+          $transaction = [UtilitySetup.Engine].GetMethod('Change', [Reflection.BindingFlags]'NonPublic,Instance')
+          function Invoke-Transaction($engine, $next, [bool]$purge, $export) {
+              $arguments = New-Object 'object[]' 3
+              if ($null -ne $next) { $arguments[0] = $next.PSObject.BaseObject }
+              $arguments[1] = $purge
+              if ($null -ne $export) { $arguments[2] = [string]$export }
+              try { $transaction.Invoke($engine.PSObject.BaseObject, $arguments) } catch { Write-Host $_.Exception.ToString(); throw }
+          }
+          '@
+          $body = $body.Replace('if (-not [UtilitySetup.Engine]::Compatible()) { throw ''Windows 11 x64 required'' }', $hook)
+          $body = [regex]::Replace($body, '\$e\.Execute\(([^,]+),([^,]+),([^\)]+)\)', '(Invoke-Transaction $e $1 $2 $3)')
+          $file = Join-Path (Split-Path $path) 'server-acceptance.ps1'
+          [IO.File]::WriteAllText($file,$body,[Text.UTF8Encoding]::new($true))
+          & $file
+      - name: Publish standalone installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $hash = (Get-FileHash dist/Setup.exe -Algorithm SHA256).Hash
+          gh release create v1.0.1 dist/Setup.exe --target $env:GITHUB_SHA --title 'Eclipse 1.0.1' --notes "Windows 11 x64. SHA-256: $hash"

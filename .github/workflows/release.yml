@@ -1,13 +1,13 @@
-name: Verify and publish Eclipse
+name: Build and verify VibePanel
 on:
   push:
-    paths: ['.github/workflows/release.yml', 'eclipse-source.zip']
+    paths: ['eclipse-source.zip']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   publish:
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 12
     permissions:
       contents: write
@@ -41,9 +41,12 @@ jobs:
           $file = Join-Path (Split-Path $path) 'server-acceptance.ps1'
           [IO.File]::WriteAllText($file,$body,[Text.UTF8Encoding]::new($true))
           & $file
+      - name: Scan the installer and embedded application with Microsoft Defender
+        shell: powershell
+        run: ./installer/tests/scan-release.ps1
       - name: Publish standalone installer
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $hash = (Get-FileHash dist/Setup.exe -Algorithm SHA256).Hash
-          gh release create v1.0.1 dist/Setup.exe --target $env:GITHUB_SHA --title 'Eclipse 1.0.1' --notes "Windows 11 x64. SHA-256: $hash"
+          gh release create v1.1.0 dist/Setup.exe --target $env:GITHUB_SHA --title 'VibePanel 1.1.0' --notes "Windows 11 x64. SHA-256: $hash"

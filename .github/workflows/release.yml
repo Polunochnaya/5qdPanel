@@ -49,4 +49,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $hash = (Get-FileHash dist/Setup.exe -Algorithm SHA256).Hash
-          gh release create v1.1.0 dist/Setup.exe --target $env:GITHUB_SHA --title 'VibePanel 1.1.0' --notes "Windows 11 x64. SHA-256: $hash"
+           $version = (Get-Content desktop/product.json -Raw | ConvertFrom-Json).version
+          gh release create "v$version" dist/Setup.exe --target $env:GITHUB_SHA --title "VibePanel $version" --notes "Windows 11 x64. SHA-256: $hash"

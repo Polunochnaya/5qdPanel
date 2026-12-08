@@ -45,6 +45,7 @@ jobs:
           import zipfile
           import hashlib
           import pathlib
+          import uuid
           import struct
           import shutil
           import subprocess
@@ -83,17 +84,26 @@ jobs:
               module = table + 24 + 4 * valid.bit_count()
               size = 4 if data[table+6] & 1 else 2
               assert u16(data,module+2+size)==1 and streams[b"#GUID"][1]==16
-              return [(pe+8,4), (opt+64,4), streams[b"#GUID"]]
+              at,size=streams[b"#GUID"]
+              text=str(uuid.UUID(bytes_le=data[at:at+size])).upper().encode()
+              prefix=b"<PrivateImplementationDetails>{"
+              marker=prefix+text+b"}"+bytes(1)
+              assert data.count(marker)==1
+              idx=data.index(marker)+len(prefix)
+              start,length=streams[b"#Strings"]
+              assert start<=idx and idx+36<start+length
+              return [(pe+8,4), (opt+64,4), (at,size), (idx,36)]
           
           def compare(file, original):
               actual = file.read_bytes()
               ranges = metadata_ranges(original)
               if len(actual) != len(original) or metadata_ranges(actual) != ranges:
                   note(file.name + " classic rebuild differs in layout/length")
-                  return
+                  raise ValueError("Unexpected layout")
               ignored = {i for start,size in ranges for i in range(start,start+size)}
               remainder = [i for i,(a,b) in enumerate(zip(actual,original)) if a!=b and i not in ignored]
-              note(f"{file.name} classic raw identical={actual==original}, differing bytes outside COFF time/checksum/Module GUID={len(remainder)}, first offsets={remainder[:8]}")
+              note(f"{file.name} classic raw identical={actual==original}, differing bytes outside COFF time/checksum/MVID and its verified string form={len(remainder)}, first offsets={remainder[:8]}")
+              assert not remainder, "Unexplained byte differences"
           
           def make(label,csc,app_resource=None):
               target = root / label
@@ -117,6 +127,14 @@ jobs:
           payload = Assembly(original).resources["Eclipse.Payload.zip"]
           with zipfile.ZipFile(io.BytesIO(payload)) as z:
               original_app = z.read("app/VibePanel.exe")
+              manifest_time = z.getinfo("product.json").date_time
+          raw_dir=root/"payload-reconstruction"
+          raw_dir.mkdir()
+          (raw_dir/"VibePanel.exe").write_bytes(original_app)
+          with patch("zipfile.time.localtime",return_value=manifest_time+(0,0,0)):
+              br.build_package(raw_dir,br.DESKTOP/"product.json",root/"payload-reconstructed.zip")
+          assert (root/"payload-reconstructed.zip").read_bytes()==payload
+          note("Original embedded ZIP reproduced byte-for-byte, including both entries and all headers")
           assert digest(original_app)=="8054ca778cc02e2edbe42f041da6700c383cdc99b3210682ac198cf8c581c360"
           verify(root/"dist/Setup.exe")
           classic = br.compiler()
@@ -131,6 +149,8 @@ jobs:
           app,setup = make("witness",[str(compiler),"/deterministic+","/pathmap:"+str(root)+"=C:\\src"])
           for path in (app,setup):
               note(path.name+" independent deterministic SHA256 "+digest(path.read_bytes()))
+          assert digest(setup.read_bytes())=="15f3deefb5f342188065132c2e517ceb4a465e85530b6e18ebe627670fc7efde"
+          assert digest(app.read_bytes())=="b1b6d0c9f8c7218396e557022d08709ac95c9e83976a92491228cd1a89ba2879"
           shutil.copyfile(setup,root/"dist/Setup.exe")
           '@ | python -
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -138,3 +158,10 @@ jobs:
         working-directory: src-${{ matrix.copy }}
         shell: powershell
         run: ./installer/tests/scan-release.ps1
+      - name: Verify startup of the scanned reproducible builds
+        working-directory: src-${{ matrix.copy }}
+        run: |
+          $p = Start-Process ./witness/Setup.exe -ArgumentList '--verify-build' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw 'Installer self-test failed' }
+          $p = Start-Process ./witness/app/VibePanel.exe -ArgumentList '--verify-install' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw 'Desktop self-test failed' }

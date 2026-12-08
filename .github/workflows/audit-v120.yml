@@ -1,0 +1,140 @@
+name: Audit VibePanel 1.2.0 release
+on:
+  push:
+    paths: ['.github/workflows/audit-v120.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  witness:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [A, B]
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 9f9da18d8bde1218f9521ac82c691a62fd41881c
+          persist-credentials: false
+      - name: Fetch and authenticate original files by hash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = 'src-${{ matrix.copy }}'
+          if ((Get-FileHash eclipse-source.zip).Hash -ne '343efcbae5c6d26fea78aa7d97b2e514866cb321293fd7697bc3033c59e5cca1') { throw 'Unexpected source digest' }
+          python -m zipfile -e eclipse-source.zip $dir
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh release download v1.2.0 --repo $env:GITHUB_REPOSITORY --pattern Setup.exe --dir "$dir/dist"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash "$dir/dist/Setup.exe").Hash -ne 'fa5dea01d82d1e682819eba4f2d237b2a6625480cbc18b84617fdd4022ae7c38') { throw 'Unexpected asset digest' }
+      - name: Scan official Setup and app individually
+        working-directory: src-${{ matrix.copy }}
+        shell: powershell
+        run: ./installer/tests/scan-release.ps1
+      - name: Rebuild both programs and compare to release
+        if: ${{ !cancelled() }}
+        working-directory: src-${{ matrix.copy }}
+        shell: pwsh
+        run: |
+          @'
+          import os
+          import sys
+          import io
+          import zipfile
+          import hashlib
+          import pathlib
+          import struct
+          import shutil
+          import subprocess
+          from unittest.mock import patch
+          
+          root = pathlib.Path.cwd()
+          sys.path[:0] = [str(root), str(root / "tests")]
+          import build_release as br
+          from verify_release import Assembly, verify, u16, u32
+          
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          
+          def note(message):
+              print(message, flush=True)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+                  print("-", message, file=stream)
+          
+          def metadata_ranges(data):
+              pe = u32(data, 60)
+              opt = pe + 24
+              asm = Assembly(data)
+              clr = asm.offset(u32(data, opt + 112 + 14 * 8))
+              md = asm.offset(u32(data, clr + 8))
+              start = md + 16 + u32(data, md + 12)
+              pos = start + 4
+              streams = {}
+              for _ in range(u16(data, start + 2)):
+                  off, size = struct.unpack_from("<II", data, pos)
+                  end = data.index(0, pos + 8)
+                  streams[data[pos+8:end]] = (md+off, size)
+                  pos = (end + 4) & ~3
+              table = streams[b"#~"][0]
+              valid = int.from_bytes(data[table+8:table+16], "little")
+              assert valid & 1 and u32(data, table+24) == 1
+              module = table + 24 + 4 * valid.bit_count()
+              size = 4 if data[table+6] & 1 else 2
+              assert u16(data,module+2+size)==1 and streams[b"#GUID"][1]==16
+              return [(pe+8,4), (opt+64,4), streams[b"#GUID"]]
+          
+          def compare(file, original):
+              actual = file.read_bytes()
+              ranges = metadata_ranges(original)
+              if len(actual) != len(original) or metadata_ranges(actual) != ranges:
+                  note(file.name + " classic rebuild differs in layout/length")
+                  return
+              ignored = {i for start,size in ranges for i in range(start,start+size)}
+              remainder = [i for i,(a,b) in enumerate(zip(actual,original)) if a!=b and i not in ignored]
+              note(f"{file.name} classic raw identical={actual==original}, differing bytes outside COFF time/checksum/Module GUID={len(remainder)}, first offsets={remainder[:8]}")
+          
+          def make(label,csc,app_resource=None):
+              target = root / label
+              src = target / "app"
+              src.mkdir(parents=True)
+              app = src / "VibePanel.exe"
+              setup = target / "Setup.exe"
+              package = target / "application.zip"
+              br.compile_gui(csc, refs, app, br.DESKTOP, br.APP_REFS, br.DESKTOP_RES)
+              if app_resource is None:
+                  with patch("zipfile.time.localtime",return_value=(2000,1,1,0,0,0,5,1,0)):
+                      br.build_package(src, br.DESKTOP/"product.json", package)
+              else:
+                  package.write_bytes(app_resource)
+              br.compile_gui(csc,refs,setup,br.WIZARD,br.SETUP_REFS,dict(br.SETUP_RES,**{"Eclipse.Payload.zip":package}))
+              verify(setup)
+              return app, setup
+          
+          refs = br.reference_dir()
+          original = (root/"dist/Setup.exe").read_bytes()
+          payload = Assembly(original).resources["Eclipse.Payload.zip"]
+          with zipfile.ZipFile(io.BytesIO(payload)) as z:
+              original_app = z.read("app/VibePanel.exe")
+          assert digest(original_app)=="8054ca778cc02e2edbe42f041da6700c383cdc99b3210682ac198cf8c581c360"
+          verify(root/"dist/Setup.exe")
+          classic = br.compiler()
+          app,setup = make("classic",classic,payload)
+          note("Classic compiler SHA256 " + digest(pathlib.Path(classic[-1]).read_bytes()))
+          compare(app,original_app)
+          compare(setup,original)
+          vswhere = pathlib.Path(os.environ["ProgramFiles(x86)"])/"Microsoft Visual Studio/Installer/vswhere.exe"
+          compiler = pathlib.Path(subprocess.check_output([str(vswhere),"-latest","-products","*","-find",r"MSBuild\Current\Bin\Roslyn\csc.exe"],text=True).strip().splitlines()[0])
+          note("Deterministic compiler SHA256 " + digest(compiler.read_bytes()))
+          note("Reference assemblies aggregate SHA256 " + digest(b"".join((refs/(name+".dll")).read_bytes() for name in sorted(br.SETUP_REFS))))
+          app,setup = make("witness",[str(compiler),"/deterministic+","/pathmap:"+str(root)+"=C:\\src"])
+          for path in (app,setup):
+              note(path.name+" independent deterministic SHA256 "+digest(path.read_bytes()))
+          shutil.copyfile(setup,root/"dist/Setup.exe")
+          '@ | python -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Scan deterministic Setup and app individually
+        working-directory: src-${{ matrix.copy }}
+        shell: powershell
+        run: ./installer/tests/scan-release.ps1

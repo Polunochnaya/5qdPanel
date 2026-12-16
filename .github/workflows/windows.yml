@@ -1,4 +1,4 @@
-name: Eclipse Windows x64
+name: 5qdPanel Windows x64
 on: [push, workflow_dispatch]
 permissions:
   contents: read
@@ -7,11 +7,9 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Extract project sources
-        run: python -m zipfile -e eclipse-source.zip .
       - name: Compile desktop application and installer and run startup checks
         run: python build_release.py
       - name: Verify executable resources and hashes
@@ -23,7 +21,7 @@ jobs:
           Get-FileHash $installer[0].FullName -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: Eclipse-Windows-x64
+          name: 5qdPanel-Windows-x64
           path: dist/*.exe
           if-no-files-found: error
           retention-days: 7

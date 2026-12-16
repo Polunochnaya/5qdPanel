@@ -16,11 +16,14 @@ jobs:
         run: python build_release.py
       - name: Verify executable resources and hashes
         run: |
-          python tests/verify_release.py dist/Setup.exe
-          Get-FileHash dist/Setup.exe -Algorithm SHA256 | Format-List
+          $installer = @(Get-ChildItem dist -File -Filter '*.exe')
+          if ($installer.Count -ne 1) { throw 'Expected exactly one installer' }
+          python tests/verify_release.py $installer[0].FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash $installer[0].FullName -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
           name: Eclipse-Windows-x64
-          path: dist/Setup.exe
+          path: dist/*.exe
           if-no-files-found: error
           retention-days: 7

@@ -40,7 +40,7 @@ internal sealed partial class Desktop {
     }
 
     void BuildFrame(Grid content) {
-        PanelFrame.Attach(Window,delegate{return compact;});
+        PanelFrame.Attach(Window,delegate{return compact;},delegate{return 53*effectiveScale;});
         var wallpaper = new ImageBrush(Ui.Picture(Ui.Resource("panel-background.png"))) {
             TileMode = TileMode.None, Stretch = Stretch.UniformToFill,
             AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center, Opacity = .33
@@ -59,6 +59,8 @@ internal sealed partial class Desktop {
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin=new Thickness(0,0,6,0) };
         compactSwitch = ModeSwitch(false);
         buttons.Children.Add(compactSwitch);
+        fullPin=PinButton();buttons.Children.Add(fullPin);
+        buttons.Children.Add(FrameButton("\uE713","Настройки программы",OpenCompactSettings));
         buttons.Children.Add(FrameButton("\uE921", "Свернуть", delegate { SystemCommands.MinimizeWindow(Window); }));
         var maximize = FrameButton("\uE922", "Развернуть", delegate {
             if(Window.WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(Window);
@@ -92,10 +94,14 @@ internal sealed partial class Desktop {
         DockPanel.SetDock(quietCompact,Dock.Right); header.Children.Add(quietCompact);
         settingsButton = FrameButton("\uE713", "Настройки программы", OpenCompactSettings);
         DockPanel.SetDock(settingsButton,Dock.Right); header.Children.Add(settingsButton);
+        compactPin=PinButton();DockPanel.SetDock(compactPin,Dock.Right);header.Children.Add(compactPin);
+        foreach(var b in new[]{compactPin,settingsButton,quietCompact,closeCompact}){
+            b.Width=30;b.Height=28;b.Margin=new Thickness(2,0,2,0);
+        }
         restoreSwitch=ModeSwitch(true);
         DockPanel.SetDock(restoreSwitch,Dock.Right); header.Children.Add(restoreSwitch);
         var wordmark = PanelUI.Brand.Lockup(logo,34,25,"Panel",15);
-        header.Children.Add(wordmark); DockPanel.SetDock(header,Dock.Top);
+        header.Children.Add(new Viewbox{Child=wordmark,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,6,0)}); DockPanel.SetDock(header,Dock.Top);
         compactView.Children.Add(header);
         compactView.Children.Add(new ScrollViewer { Content=compactRows, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled });
         compactView.Visibility=Visibility.Collapsed;
@@ -107,13 +113,12 @@ internal sealed partial class Desktop {
         if(enable) {
             wasMaximized=Window.WindowState==WindowState.Maximized;
             fullBounds=wasMaximized ? Window.RestoreBounds : new Rect(Window.Left,Window.Top,Window.Width,Window.Height);
-            var position=Window.PointToScreen(new Point(Math.Max(0,Window.ActualWidth-360),0));
+            var position=Window.PointToScreen(new Point(Math.Max(0,Window.ActualWidth),0));
             var source=PresentationSource.FromVisual(Window);
             var logical=source.CompositionTarget.TransformFromDevice.Transform(position);
             Window.WindowState=WindowState.Normal;
-            Window.MinWidth=260; Window.MinHeight=110; Window.ResizeMode=ResizeMode.NoResize;
-            Window.Width=360; Window.Height=Math.Min(SystemParameters.WorkArea.Height,Math.Min(490,68+Math.Max(1,P.Programs.Count)*55));
-            Window.Left=logical.X; Window.Top=logical.Y;
+            Window.MinWidth=0; Window.MinHeight=0; Window.ResizeMode=ResizeMode.NoResize;
+            CompactSize(logical);
         } else {
             Window.ResizeMode=ResizeMode.CanResize;
             Window.MinWidth=725; Window.MinHeight=485; Window.Width=fullBounds.Width; Window.Height=fullBounds.Height;

@@ -49,6 +49,8 @@ public class Settings {
     public List<Profile> Profiles=new List<Profile>(); public List<Theme> Themes=new List<Theme>();
     public bool Widget=false, WidgetTop=false, TrayClose=true, Restore=false, Hotkeys=false;
     public double WidgetX=-99999,WidgetY=-99999;
+    public bool PanelTop=false, AnimateWallpaper=true;
+    public int CompactPercent=100;
     public string Wallpaper="builtin", CompactKey="";
     public string WindowKey="Ctrl+Alt+E", QuietKey="Ctrl+Alt+D";
     public List<string> Menu=new List<string>{"open","quiet","widget","programs","exit"};
@@ -74,6 +76,7 @@ public static class Store {
     public static bool ColorOk(string s){return s!=null&&System.Text.RegularExpressions.Regex.IsMatch(s,"^#[0-9a-fA-F]{6}$");}
     public static void Validate(Settings s){
         Check(s!=null && s.Format==2 && s.Profiles!=null && s.Profiles.Count>0 && s.Profiles.Count<=128 && s.Themes!=null && s.Themes.Count>0 && s.Themes.Count<=100,"Неизвестный формат конфигурации.");
+        Check(Desktop.ZoomLevels.Contains(s.CompactPercent),"Недопустимый масштаб панели.");
         Check(s.Wallpaper=="builtin" || s.Wallpaper=="solid" || Key(s.Wallpaper),"Неверный идентификатор фона.");
         Check(s.Logos!=null && s.Logos.Count<=200,"Некорректная галерея.");
         var logos=new HashSet<string>();

@@ -26,7 +26,7 @@ internal static class PanelFrame {
         Marshal.StructureToPtr(limits,parameter,false);
     }
 
-    internal static void Attach(Window window, Func<bool> compact) {
+    internal static void Attach(Window window, Func<bool> compact, Func<double> compactHeader) {
         window.WindowStyle=WindowStyle.None;
         window.AllowsTransparency=true;
         window.Template=(System.Windows.Controls.ControlTemplate)Application.Current.FindResource("PanelWindow");
@@ -45,7 +45,7 @@ internal static class PanelFrame {
                         return new IntPtr(t?(l?13:r?14:12):b?(l?16:r?17:15):l?10:11);
                     }
                 }
-                if(p.Y<0||p.Y>=(small?53:38))return IntPtr.Zero;
+                if(p.Y<0||p.Y>=(small?compactHeader():38))return IntPtr.Zero;
                 var hit=window.InputHitTest(p) as DependencyObject;
                 while(hit is Visual) {
                     if(hit is ButtonBase){handled=true;return new IntPtr(1);} // HTCLIENT

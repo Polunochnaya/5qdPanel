@@ -21,7 +21,7 @@ APP_REFS = ('mscorlib', 'System', 'System.Core', 'System.Xml', 'System.Xaml',
             'Microsoft.CSharp', 'System.Windows.Forms', 'System.Drawing',
             'System.Web.Extensions', 'PresentationCore', 'PresentationFramework', 'WindowsBase')
 SETUP_REFS = APP_REFS + ('System.IO.Compression',)
-DESKTOP_RES = {'panel-background.png': ASSETS/'panel-background.png', 'Style.xaml': DESKTOP/'Style.xaml', 'logo.png': ASSETS/'logo.png', 'wordmarks.xaml': ASSETS/'wordmarks.xaml', 'logo.ico': ASSETS/'logo.ico'}
+DESKTOP_RES = {'panel-drift.gif': ASSETS/'panel-drift.gif', 'panel-background.png': ASSETS/'panel-background.png', 'Style.xaml': DESKTOP/'Style.xaml', 'logo.png': ASSETS/'logo.png', 'wordmarks.xaml': ASSETS/'wordmarks.xaml', 'logo.ico': ASSETS/'logo.ico'}
 SETUP_RES = {'window.xaml': WIZARD/'window.xaml', **{k: DESKTOP_RES[k] for k in ('logo.png', 'logo.ico', 'wordmarks.xaml')}}
 
 

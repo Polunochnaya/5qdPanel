@@ -89,7 +89,11 @@ namespace UtilitySetup {
                     System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
                 if(!decoder.Frames.Any(f=>f.PixelWidth==16) || !decoder.Frames.Any(f=>f.PixelWidth==256))
                     throw new InvalidDataException("Missing brand icon sizes");
-                window.Icon=decoder.Frames[0];
+                using(var source=new MemoryStream(logo)){
+                    var actual=System.Windows.Media.Imaging.BitmapFrame.Create(source,System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                    window.Icon=PanelUI.Brand.ShellIcon(actual);
+                    if(((System.Windows.Media.Imaging.BitmapSource)window.Icon).PixelWidth!=278)throw new InvalidDataException("Incorrect wizard icon");
+                }
             }
             var body=(System.Windows.Controls.StackPanel)window.FindName("Body");
             body.Children.Add(new System.Windows.Controls.CheckBox());

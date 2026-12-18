@@ -82,6 +82,7 @@ internal sealed partial class Desktop {
     void Preferences(Panel host,Window owner){
         Option(host,owner,"Запускать 5qdPanel при входе в Windows",StartsWithWindows(),delegate(bool on){using(var k=Registry.CurrentUser.CreateSubKey(RunKey)){if(on)k.SetValue(RunName,"\""+AppPath+"\" --logon");else if(StartsWithWindows())k.DeleteValue(RunName,false);}});
         Option(host,owner,"При закрытии окна оставлять 5qdPanel в трее",data.TrayClose,v=>data.TrayClose=v);
+        DisplayPreferences(host);
         Option(host,owner,"Восстанавливать предыдущий сеанс при запуске",data.Restore,v=>data.Restore=v);
         Option(host,owner,"Показывать виджет рабочего стола",data.Widget,delegate(bool v){data.Widget=v;SetWidget();TrayMenu();});
         Option(host,owner,"Виджет поверх остальных окон",data.WidgetTop,delegate(bool v){data.WidgetTop=v;if(widget!=null)widget.Topmost=v;});
@@ -97,7 +98,7 @@ internal sealed partial class Desktop {
         var next=Store.FromFile(d.FileName);
         if(data.Profiles.Any(p=>p.Programs.Any(runner.Owns)))throw new IOException("Перед заменой конфигурации выключи программы, запущенные через 5qdPanel.");
         if(!Ui.Ask("Заменить конфигурацию? Профилей: "+next.Profiles.Count+", программ: "+next.Profiles.Sum(p=>p.Programs.Count)+". Пути и правила берутся из выбранного файла. Включённые правила смогут запускать эти программы. Текущие настройки сохранятся в settings.json.bak."))return false;
-        Store.Write(Store.FileName,next,true);foreach(var e in data.Profiles.SelectMany(p=>p.Programs))runner.Cancel(e);data=next;SyncTasks();runner.Adopt(data.Profiles.SelectMany(p=>p.Programs));runner.Detect(P.Programs);ThemeApply();KeysApply();Draw();SetWidget();Record(null,"Настройки импортированы");return true;
+        Store.Write(Store.FileName,next,true);foreach(var e in data.Profiles.SelectMany(p=>p.Programs))runner.Cancel(e);data=next;SyncTasks();runner.Adopt(data.Profiles.SelectMany(p=>p.Programs));runner.Detect(P.Programs);ThemeApply();ResizeCompact();KeysApply();Draw();SetWidget();Record(null,"Настройки импортированы");return true;
     }
     void EditMenu(Window owner){
         var f=new FormBox(owner,"Контекстное меню трея");var labels=new Dictionary<string,string>{{"open","Открыть 5qdPanel"},{"quiet","Не беспокоить"},{"widget","Виджет"},{"programs","Список программ"},{"exit","Выйти"}};

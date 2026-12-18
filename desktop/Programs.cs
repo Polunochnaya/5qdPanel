@@ -194,7 +194,7 @@ internal sealed partial class Desktop {
         if(P.Previous.Count>0)pages.Children.Add(Ui.Button("Восстановить сеанс перед выходом",delegate{RestoreIds(P.Previous);}));
         if(P.Sessions.Count==0)pages.Children.Add(Ui.Text("Сеанс запоминает открытые программы профиля. При восстановлении 5qdPanel запустит их снова."));
         foreach(var s in P.Sessions){var left=new StackPanel();left.Children.Add(Ui.Title(s.Name,16));left.Children.Add(Ui.Text(String.Join(" · ",P.Programs.Where(e=>s.Programs.Contains(e.Id)).Select(e=>e.Name)),12));
-            pages.Children.Add(Ui.Card(Ui.Pair(left,Ui.Row(Ui.Button("Восстановить",delegate{RestoreIds(s.Programs);}),Ui.Button("×",delegate{if(Ui.Ask("Удалить сохранённый сеанс?")){P.Sessions.Remove(s);Save();Draw();}})))));}
+            pages.Children.Add(Ui.Card(Ui.Pair(left,Ui.Row(Ui.Button("Восстановить",delegate{RestoreIds(s.Programs);}),RemoveButton("Удалить сохранённый сеанс",delegate{if(Ui.Ask("Удалить сохранённый сеанс?")){P.Sessions.Remove(s);Save();Draw();}})))));}
     }
     void RestoreIds(List<string> ids){foreach(var e in P.Programs.Where(e=>ids.Contains(e.Id)))runner.Queue(e,e.Delay);Record(null,"Сеанс поставлен на запуск");}
 }

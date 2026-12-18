@@ -17,6 +17,13 @@ internal static class Brand {
             return (ResourceDictionary)XamlReader.Load(stream);
     }
 
+    // Use the same safe area for both window icons and the multi-resolution EXE resource.
+    internal static System.Windows.Media.Imaging.BitmapSource ShellIcon(System.Windows.Media.Imaging.BitmapSource image) {
+        var crop = new System.Windows.Media.Imaging.CroppedBitmap(image,new Int32Rect(52,59,278,278));
+        crop.Freeze();
+        return crop;
+    }
+
     internal static FrameworkElement Word(string text, double height, Brush ink) {
         var shape = new Path { Data = (Geometry)words[text], Fill = ink, Stretch = Stretch.Uniform };
         var bounds = shape.Data.Bounds;

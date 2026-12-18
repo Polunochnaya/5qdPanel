@@ -19,7 +19,7 @@ internal sealed partial class Desktop {
     static BitmapSource ShellIcon(){
         var original=(BitmapSource)Ui.Picture(Ui.Resource("logo.png"));
         // Expand the mark inside the slot the Windows shell reserves for icons.
-        var icon=new CroppedBitmap(original,new Int32Rect(52,59,278,278));icon.Freeze();return icon;
+        return PanelUI.Brand.ShellIcon(original);
     }
     static Drawing.Icon TrayIcon(){
         var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(ShellIcon()));
@@ -124,10 +124,9 @@ internal sealed partial class Desktop {
     static void QuickRemove(Border card,string caption,Action remove){
         var content=(UIElement)card.Child;card.Child=null;
         var host=new DockPanel();
-        var x=Ui.Button("×",remove);x.Width=25;x.Height=25;x.Padding=new Thickness(0);x.Margin=new Thickness(8,-5,-7,0);
-        x.VerticalAlignment=VerticalAlignment.Top;x.FontSize=17;x.ToolTip=caption;x.Foreground=Ui.Paint("#FFA5C2");
-        x.Background=Ui.Paint("#201622");x.BorderBrush=Ui.Paint("#6A405C");
-        AutomationProperties.SetName(x,caption);DockPanel.SetDock(x,Dock.Right);host.Children.Add(x);host.Children.Add(content);card.Child=host;
+        var x=RemoveButton(caption,remove);
+        x.Margin=new Thickness(8,-5,-7,0);x.VerticalAlignment=VerticalAlignment.Top;
+        DockPanel.SetDock(x,Dock.Right);host.Children.Add(x);host.Children.Add(content);card.Child=host;
     }
     static bool InControl(DependencyObject source,Border card){
         while(source!=null && source!=card){

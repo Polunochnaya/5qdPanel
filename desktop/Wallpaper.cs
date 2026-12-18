@@ -32,7 +32,8 @@ internal sealed class Wallpaper : IDisposable {
     }
     internal Wallpaper(byte[] bytes){
         stream=new MemoryStream(bytes,false);
-        var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnDemand);
+        // Keep the GIF stream open and avoid retaining a decoded bitmap for every frame.
+        var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.None);
         gif=decoder as GifBitmapDecoder;
         BitmapSource source;
         if(gif!=null){
@@ -109,23 +110,29 @@ internal sealed partial class Desktop {
     }
     void WallpaperVisibility(){
         frames.Stop();
-        if(custom!=null&&custom.Animated&&Window.IsVisible&&Window.WindowState!=WindowState.Minimized){
+        if(data.AnimateWallpaper&&custom!=null&&custom.Animated&&Window.IsVisible&&Window.WindowState!=WindowState.Minimized){
             frames.Interval=TimeSpan.FromMilliseconds(custom.Delay);frames.Start();
         }
     }
     void NextFrame(object sender,EventArgs args){
         frames.Stop();
-        if(custom==null)return;
+        if(custom==null||!data.AnimateWallpaper||!Window.IsVisible||Window.WindowState==WindowState.Minimized)return;
         try{custom.Advance();WallpaperVisibility();}
         catch(Exception e){FreeWallpaper();backdrop.Background=builtin;Record(null,"Ошибка GIF · "+e.Message);}
     }
     void SetWallpaper(string id,Wallpaper candidate){
+        if(id=="builtin" && candidate==null){
+            try{
+                candidate=new Wallpaper(Ui.Resource("panel-drift.gif"));
+                candidate.Brush.Opacity=builtin.Opacity;
+            }catch(Exception error){Record(null,"Фирменная анимация недоступна · "+error.Message);}
+        }
         FreeWallpaper();showing=id;custom=candidate;
         backdrop.Background=id=="solid"?null:candidate==null?builtin:candidate.Brush;
         frames.Tick+=NextFrame;WallpaperVisibility();
     }
     void LoadWallpaper(){
-        if(data.Wallpaper==showing)return;
+        if(data.Wallpaper==showing){WallpaperVisibility();return;}
         var id=data.Wallpaper;
         try{SetWallpaper(id,id=="builtin"||id=="solid"?null:new Wallpaper(WallBytes(WallFile(id))));}
         catch(Exception ex){SetWallpaper("builtin",null);Record(null,"Выбранный фон недоступен · "+ex.Message);}
@@ -153,9 +160,10 @@ internal sealed partial class Desktop {
     void Appearance(){
         var section=new StackPanel();
         section.Children.Add(Ui.Title("Фон панели",17));
-        section.Children.Add(Ui.Text(showing=="builtin"?"Фирменный узор":showing=="solid"?"Сплошной цвет активной темы":custom!=null&&custom.Animated?"Анимированный GIF":"Своё изображение",13));
+        section.Children.Add(Ui.Text(showing=="builtin"?"Фирменный узор 5QUAD · GIF":showing=="solid"?"Сплошной цвет активной темы":custom!=null&&custom.Animated?"Анимированный GIF":"Своё изображение",13));
         section.Children.Add(Ui.Row(Ui.Button("Сменить фон…",delegate{ChangeWallpaper("file");}),
             Ui.Button("Сплошной цвет",delegate{ChangeWallpaper("solid");}),Ui.Button("Вернуть узор",delegate{ChangeWallpaper("builtin");})));
+        if(custom!=null&&custom.Animated)section.Children.Add(Ui.Text(data.AnimateWallpaper?"Анимация включена · можно отключить в настройках":"Статичный кадр · анимация отключена в настройках",12));
         pages.Children.Add(Ui.Card(section));
         pages.Children.Add(Ui.Row(Ui.Button("＋  Новая тема",delegate{EditTheme(null);}),Ui.Button("Значок «Не беспокоить»",QuietIconSettings),Ui.Button("Меню и обводки",MenuColor)));
         foreach(var t in data.Themes){

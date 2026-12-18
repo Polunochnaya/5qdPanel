@@ -172,6 +172,17 @@ internal sealed partial class Desktop {
         foreach(string name in shell.nav){shell.page=name;shell.Draw();if(shell.pages.Children.Count==0)throw new IOException(name);}
         shell.Window.Show();
         CheckPanelLayout(shell);
+        if(shell.custom==null||!shell.custom.Animated||!shell.frames.IsEnabled)throw new IOException("Built-in GIF");
+        for(int n=0;n<4;n++)shell.custom.Advance();
+        s.AnimateWallpaper=false;shell.WallpaperVisibility();
+        if(shell.frames.IsEnabled)throw new IOException("Pause GIF");
+        s.PanelTop=true;shell.ApplyPin();
+        if(!shell.Window.Topmost || (string)shell.fullPin.ToolTip!=(string)shell.compactPin.ToolTip)throw new IOException("Pin state");
+        var remove=RemoveButton("Test",delegate{});
+        remove.Measure(new Size(26,26));remove.Arrange(new Rect(0,0,26,26));remove.UpdateLayout();
+        var glyph=(FrameworkElement)remove.Content;
+        var center=glyph.TranslatePoint(new Point(glyph.ActualWidth/2,glyph.ActualHeight/2),remove);
+        if(glyph.ActualWidth==0||Math.Abs(center.X-13)>1||Math.Abs(center.Y-13)>1)throw new IOException("Delete icon alignment");
         shell.Window.Width=shell.Window.MinWidth;CheckPanelLayout(shell);
         shell.Window.WindowState=WindowState.Maximized;CheckPanelLayout(shell);
         shell.compactSwitch.IsChecked=true;
@@ -181,6 +192,17 @@ internal sealed partial class Desktop {
             throw new IOException("Compact window and switch");
         CheckPanelLayout(shell);
         if(shell.closeCompact==null || shell.quietCompact==null)throw new IOException("Missing compact controls");
+        if(!shell.Window.Topmost||shell.frames.IsEnabled)throw new IOException("Compact preferences lost");
+        foreach(int percent in ZoomLevels){
+            s.CompactPercent=percent;shell.ResizeCompact();CheckPanelLayout(shell);
+            if(Math.Abs(shell.Window.Width-360*shell.effectiveScale)>1 || shell.effectiveScale>percent/100.0 ||
+               shell.compactPin.ActualWidth<=0||shell.closeCompact.ActualWidth<=0)throw new IOException("Compact zoom layout");
+        }
+        s.CompactPercent=100;shell.ResizeCompact();
+        s.PanelTop=false;shell.ApplyPin();
+        if(shell.Window.Topmost)throw new IOException("Unpin");
+        s.AnimateWallpaper=true;shell.WallpaperVisibility();
+        if(!shell.frames.IsEnabled)throw new IOException("Resume GIF");
         var gif=new Wallpaper(Convert.FromBase64String("R0lGODlhAgACAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQABAAAACwAAAAAAgACAAACAoRRACH5BAAJAAAALAAAAAACAAIAgAAA/wAAAAIChFEAOw=="));
         if(!gif.Animated||gif.Delay!=40)throw new IOException("GIF first delay");
         gif.Advance();
@@ -189,6 +211,10 @@ internal sealed partial class Desktop {
         ((System.Windows.Media.Imaging.BitmapSource)gif.Brush.ImageSource).CopyPixels(sample,8,0);
         if(sample[0]!=unchecked((int)0xff0000ff))throw new IOException("GIF blue frame");
         shell.SetWallpaper("test",gif);CheckPanelLayout(shell);
+        s.AnimateWallpaper=false;shell.WallpaperVisibility();
+        if(shell.frames.IsEnabled||shell.backdrop.Background!=gif.Brush)throw new IOException("Custom GIF pause");
+        s.AnimateWallpaper=true;
+        Console.WriteLine("Passed pin, animated wallpaper, pause, delete alignment and compact zoom checks.");
         shell.SetWallpaper("solid",null);
         if(shell.backdrop.Background!=null)throw new IOException("Solid surface");
         shell.LoadWallpaper();CheckPanelLayout(shell);
@@ -217,7 +243,7 @@ internal sealed partial class Desktop {
         quitting=true;timer.Stop();if(widget!=null)widget.Close();if(tray!=null){tray.Visible=false;tray.Dispose();}if(trayIcon!=null)trayIcon.Dispose();
         runner.Dispose();Motion.Close(Window,delegate{Window.Close();Application.Current.Shutdown();});
     }
-    void ThemeApply(){SurfaceTheme.Apply(T);var res=Application.Current.Resources;res["Accent"]=Ui.Paint(T.Accent);res["End"]=Ui.Paint(T.End);res["Outline"]=Ui.Gradient(T.Accent,T.End);PanelUI.Feedback.Install(res,SystemParameters.ClientAreaAnimation,SystemParameters.HighContrast,(Color)ColorConverter.ConvertFromString(T.Glow));LoadWallpaper();}
+    void ThemeApply(){ApplyPin();SurfaceTheme.Apply(T);var res=Application.Current.Resources;res["Accent"]=Ui.Paint(T.Accent);res["End"]=Ui.Paint(T.End);res["Outline"]=Ui.Gradient(T.Accent,T.End);PanelUI.Feedback.Install(res,SystemParameters.ClientAreaAnimation,SystemParameters.HighContrast,(Color)ColorConverter.ConvertFromString(T.Glow));LoadWallpaper();}
     void Switch(Profile p){
         if(p==P)return;foreach(var r in P.Rules)r.PendingUtc=0;
         foreach(var e in P.Programs)runner.Cancel(e);data.Current=p.Id;Save();runner.Detect(P.Programs);KeysApply();ThemeApply();Draw();SetWidget();

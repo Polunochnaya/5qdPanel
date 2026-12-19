@@ -31,10 +31,14 @@ internal static class Behavior {
             new Thumb { Style=(Style)app.FindResource("PanelThumb") }
         };
         var panel=new StackPanel();
+        var rgb=new Slider{Style=(Style)app.FindResource("ColorSlider"),Maximum=255,Value=130};
+        panel.Children.Add(rgb);
         foreach(var control in controls)panel.Children.Add(control);
         var window=new Window { Content=panel, Width=260, Height=220, ShowInTaskbar=false, ShowActivated=false };
         window.Show();
         window.UpdateLayout();
+        var track=(Track)rgb.Template.FindName("PART_Track",rgb);
+        Check(track!=null&&track.Thumb.ActualWidth>0&&track.Value==130&&track.Maximum==255,"RGB palette slider");
         foreach(var control in controls){
             var ring=(Border)control.Template.FindName("Halo",control);
             var face=(Grid)control.Template.FindName("Face",control);
@@ -77,6 +81,16 @@ internal static class Behavior {
             Automation.Migrate(data);Automation.Migrate(data);Store.Validate(data);
             Check(data.Active.Rules.Count==2&&Automation.Basic(data.Active,e,"open").DelaySeconds==30&&Automation.Basic(data.Active,e,"lifetime").Minutes==8&&e.HideConsole,"Legacy settings migration");
             var png=Path.Combine(folder,"test.png");File.WriteAllBytes(png,Ui.Resource("logo.png"));
+            var load=typeof(Desktop).GetMethod("Png",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+            var decal=(BitmapSource)load.Invoke(null,new object[]{png});
+            var rgba=new int[decal.PixelWidth*decal.PixelHeight];
+            decal.CopyPixels(rgba,decal.PixelWidth*4,0);
+            Check(decal.IsFrozen&&rgba.Any(v=>(v>>24)==0)&&rgba.Any(v=>(v>>24)!=0),"Sticker alpha");
+            using(var gif=new Wallpaper(Ui.Resource("panel-drift.gif"))){
+                var clock=Stopwatch.StartNew();
+                for(int i=0;i<90;i++){gif.Advance();Check(gif.Delay==30,"Unexpected 5QUAD delay");}
+                Console.WriteLine("Passed 90 queued frames in "+clock.ElapsedMilliseconds+" ms, transparent PNG and RGB track.");
+            }
             var logo=LogoGallery.Import(png);File.Delete(png);data.Logos.Add(logo);e.LogoId=logo.Id;
             string settings=Path.Combine(folder,"settings.json");Store.Write(settings,data,false);
             var loaded=Store.FromFile(settings);Check(loaded.Logos.Single().Id==loaded.Active.Programs[0].LogoId&&LogoGallery.Icon(loaded.Logos[0],32).Source!=null,"Logo persistence");

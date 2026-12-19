@@ -5,7 +5,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
+using System.Threading;
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.Win32;
 
 namespace PanelDesktop {
@@ -13,15 +15,17 @@ namespace PanelDesktop {
 // frame's disposal code before drawing the next, including restore-to-previous.
 internal sealed class Wallpaper : IDisposable {
     internal readonly ImageBrush Brush;
-    readonly MemoryStream stream;
-    readonly GifBitmapDecoder gif;
     readonly WriteableBitmap canvas;
-    readonly int width,height;
-    int[] pixels,backup,patch;
-    int index,disposal;
-    Int32Rect last;
+    readonly BlockingCollection<Sample> ready=new BlockingCollection<Sample>();
+    readonly BlockingCollection<Sample> pool=new BlockingCollection<Sample>();
+    readonly CancellationTokenSource stop=new CancellationTokenSource();
+    volatile Exception failure;
     internal int Delay {get;private set;}
-    internal bool Animated {get{return gif!=null&&gif.Frames.Count>1;}}
+    internal bool Animated {get;private set;}
+    sealed class Sample {
+        internal int[] Pixels;
+        internal int Milliseconds;
+    }
     static int Query(BitmapFrame frame,string key,int fallback){
         var m=frame.Metadata as BitmapMetadata;
         if(m==null||!m.ContainsQuery(key))return fallback;
@@ -31,18 +35,19 @@ internal sealed class Wallpaper : IDisposable {
         if(w<=0||h<=0||w>16384||h>16384||(long)w*h>limit)throw new IOException("Слишком большое разрешение фона.");
     }
     internal Wallpaper(byte[] bytes){
-        stream=new MemoryStream(bytes,false);
-        // Keep the GIF stream open and avoid retaining a decoded bitmap for every frame.
-        var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.None);
-        gif=decoder as GifBitmapDecoder;
         BitmapSource source;
-        if(gif!=null){
-            width=BitConverter.ToUInt16(bytes,6);height=BitConverter.ToUInt16(bytes,8);
-            CheckSize(width,height,10000000);
-            if(gif.Frames.Count>2000)throw new IOException("Выбери GIF до 2000 кадров.");
-            pixels=new int[width*height];canvas=new WriteableBitmap(width,height,96,96,PixelFormats.Pbgra32,null);
-            source=canvas;Advance();
-        }else{
+        if(bytes.Length>=13 && bytes[0]==71 && bytes[1]==73 && bytes[2]==70){
+            int w=BitConverter.ToUInt16(bytes,6),h=BitConverter.ToUInt16(bytes,8);
+            CheckSize(w,h,10000000);
+            canvas=new WriteableBitmap(w,h,96,96,PixelFormats.Pbgra32,null);
+            source=canvas;
+            var thread=new Thread(new ThreadStart(delegate{Produce(bytes,w,h);}));
+            thread.IsBackground=true;thread.Name="Wallpaper";
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            try{Advance();}catch{Dispose();throw;}
+        }else using(var stream=new MemoryStream(bytes,false)){
+            var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.None);
             if(!(decoder is JpegBitmapDecoder || decoder is PngBitmapDecoder || decoder is BmpBitmapDecoder))
                 throw new IOException("Поддерживаются PNG, JPEG, BMP и GIF.");
             var image=decoder.Frames[0];CheckSize(image.PixelWidth,image.PixelHeight,40000000);
@@ -60,7 +65,53 @@ internal sealed class Wallpaper : IDisposable {
         Brush=new ImageBrush(source){TileMode=TileMode.None,Stretch=Stretch.UniformToFill,
             AlignmentX=AlignmentX.Center,AlignmentY=AlignmentY.Center,Opacity=.64};
     }
-    internal void Advance(){
+    // Only the worker touches WIC frames. Reuse up to three transfer buffers.
+    void Produce(byte[] bytes,int w,int h){
+        try{
+            using(var stream=new MemoryStream(bytes,false)){
+                var reader=new Reader(stream,w,h);
+                Animated=reader.Count>1;
+                int capacity=!Animated?1:w*h>2500000?2:3;
+                for(int i=0;i<capacity;i++)pool.Add(new Sample());
+                do{
+                    var item=pool.Take(stop.Token);
+                    if(item.Pixels==null)item.Pixels=new int[w*h];
+                    item.Milliseconds=reader.Decode(item.Pixels);
+                    ready.Add(item,stop.Token);
+                }while(Animated&&!stop.IsCancellationRequested);
+            }
+        }catch(OperationCanceledException){}
+        catch(Exception ex){failure=ex;}
+        finally{ready.CompleteAdding();}
+    }
+    internal bool TryAdvance(int wait){
+        Sample item;
+        if(!ready.TryTake(out item,wait)){
+            if(failure!=null)throw new IOException("Ошибка чтения GIF.",failure);
+            return false;
+        }
+        try{
+            canvas.WritePixels(new Int32Rect(0,0,canvas.PixelWidth,canvas.PixelHeight),item.Pixels,canvas.PixelWidth*4,0);
+            Delay=item.Milliseconds;
+        }finally{if(Animated)pool.Add(item);}
+        return true;
+    }
+    // Only startup and explicit self-tests wait for a frame.
+    internal void Advance(){if(!TryAdvance(15000))throw new IOException("Не удалось прочитать кадр GIF.");}
+    public void Dispose(){stop.Cancel();}
+    sealed class Reader {
+      readonly GifBitmapDecoder gif;
+      readonly int width,height;
+      int[] pixels,backup,patch;
+      int index,disposal;
+      Int32Rect last;
+      internal int Count{get{return gif.Frames.Count;}}
+      internal Reader(Stream stream,int w,int h){
+        gif=new GifBitmapDecoder(stream,BitmapCreateOptions.PreservePixelFormat|BitmapCreateOptions.DelayCreation,BitmapCacheOption.None);
+        if(Count<1||Count>2000)throw new IOException("Выбери GIF до 2000 кадров.");
+        width=w;height=h;pixels=new int[w*h];
+      }
+      internal int Decode(int[] output){
         if(index==0)Array.Clear(pixels,0,pixels.Length);
         else if(disposal==2){
             for(int y=last.Y;y<last.Y+last.Height;y++)Array.Clear(pixels,y*width+last.X,last.Width);
@@ -83,42 +134,56 @@ internal sealed class Wallpaper : IDisposable {
                 int pixel=patch[src+x];if((pixel>>24)!=0)pixels[dest+x]=pixel;
             }
         }
-        canvas.WritePixels(new Int32Rect(0,0,width,height),pixels,width*4,0);
+        Array.Copy(pixels,output,pixels.Length);
         int cs=Query(frame,"/grctlext/Delay",10);
-        Delay=cs<=1?100:cs*10;
+
         index=(index+1)%gif.Frames.Count;
+        return cs<=1?100:cs*10;
+      }
     }
-    public void Dispose(){stream.Dispose();}
 }
 internal sealed partial class Desktop {
     ImageBrush builtin;
     Wallpaper custom;
     string showing;
-    readonly DispatcherTimer frames=new DispatcherTimer(DispatcherPriority.Background);
+    readonly Stopwatch animationClock=new Stopwatch();
+    double nextDue;
+    int clockPercent;
+    double FrameDuration(){return custom.Delay*100.0/data.GifPercent;}
     static string WallFile(string id){
         Guid g;if(!Guid.TryParseExact(id,"N",out g))throw new IOException("Некорректный фон.");
         return Path.Combine(Store.Root,"Wallpapers",g.ToString("N")+".image");
     }
     static byte[] WallBytes(string path){
-        if(new FileInfo(path).Length>48*1024*1024)throw new IOException("Выбери фон до 48 МБ.");
+        if(new FileInfo(path).Length>160*1024*1024)throw new IOException("Выбери фон до 160 МБ.");
         return File.ReadAllBytes(path);
     }
     void FreeWallpaper(){
-        frames.Stop();frames.Tick-=NextFrame;
+        StopClock();
         if(custom!=null)custom.Dispose();
         custom=null;showing=null;
     }
+    void StopClock(){
+        CompositionTarget.Rendering-=NextFrame;
+        animationClock.Reset();
+    }
     void WallpaperVisibility(){
-        frames.Stop();
-        if(data.AnimateWallpaper&&custom!=null&&custom.Animated&&Window.IsVisible&&Window.WindowState!=WindowState.Minimized){
-            frames.Interval=TimeSpan.FromMilliseconds(custom.Delay);frames.Start();
-        }
+        bool active=data.AnimateWallpaper&&custom!=null&&custom.Animated&&Window.IsVisible&&Window.WindowState!=WindowState.Minimized;
+        if(!active){StopClock();return;}
+        if(animationClock.IsRunning&&clockPercent==data.GifPercent)return;
+        StopClock();clockPercent=data.GifPercent;
+        nextDue=FrameDuration();animationClock.Start();
+        CompositionTarget.Rendering+=NextFrame;
     }
     void NextFrame(object sender,EventArgs args){
-        frames.Stop();
-        if(custom==null||!data.AnimateWallpaper||!Window.IsVisible||Window.WindowState==WindowState.Minimized)return;
-        try{custom.Advance();WallpaperVisibility();}
-        catch(Exception e){FreeWallpaper();backdrop.Background=builtin;Record(null,"Ошибка GIF · "+e.Message);}
+        double now=animationClock.Elapsed.TotalMilliseconds;
+        if(custom==null||!animationClock.IsRunning||now<nextDue)return;
+        try{
+            if(!custom.TryAdvance(0))return;
+            double interval=FrameDuration();
+            nextDue+=interval;
+            if(nextDue<now-interval)nextDue=now+interval;
+        }catch(Exception e){FreeWallpaper();backdrop.Background=builtin;Record(null,"Ошибка GIF · "+e.Message);}
     }
     void SetWallpaper(string id,Wallpaper candidate){
         if(id=="builtin" && candidate==null){
@@ -129,7 +194,7 @@ internal sealed partial class Desktop {
         }
         FreeWallpaper();showing=id;custom=candidate;
         backdrop.Background=id=="solid"?null:candidate==null?builtin:candidate.Brush;
-        frames.Tick+=NextFrame;WallpaperVisibility();
+        WallpaperVisibility();
     }
     void LoadWallpaper(){
         if(data.Wallpaper==showing){WallpaperVisibility();return;}
@@ -163,8 +228,21 @@ internal sealed partial class Desktop {
         section.Children.Add(Ui.Text(showing=="builtin"?"Фирменный узор 5QUAD · GIF":showing=="solid"?"Сплошной цвет активной темы":custom!=null&&custom.Animated?"Анимированный GIF":"Своё изображение",13));
         section.Children.Add(Ui.Row(Ui.Button("Сменить фон…",delegate{ChangeWallpaper("file");}),
             Ui.Button("Сплошной цвет",delegate{ChangeWallpaper("solid");}),Ui.Button("Вернуть узор",delegate{ChangeWallpaper("builtin");})));
+        var speed=new ComboBox{ItemsSource=Enumerable.Range(1,8).Select(i=>i*25+" %").ToArray(),SelectedIndex=data.GifPercent/25-1,Width=105,Margin=new Thickness(10,0,0,0)};
+        System.Windows.Automation.AutomationProperties.SetName(speed,"Скорость GIF");
+        speed.SelectionChanged+=delegate{
+            if(speed.SelectedIndex<0||(speed.SelectedIndex+1)*25==data.GifPercent)return;
+            int old=data.GifPercent;
+            Ui.Guard(delegate{
+                data.GifPercent=(speed.SelectedIndex+1)*25;
+                try{Save();}catch{data.GifPercent=old;speed.SelectedIndex=old/25-1;throw;}
+                WallpaperVisibility();
+            });
+        };
+        section.Children.Add(Ui.Row(Ui.Text("Скорость GIF"),speed));
         if(custom!=null&&custom.Animated)section.Children.Add(Ui.Text(data.AnimateWallpaper?"Анимация включена · можно отключить в настройках":"Статичный кадр · анимация отключена в настройках",12));
         pages.Children.Add(Ui.Card(section));
+        MediaCards();
         pages.Children.Add(Ui.Row(Ui.Button("＋  Новая тема",delegate{EditTheme(null);}),Ui.Button("Значок «Не беспокоить»",QuietIconSettings),Ui.Button("Меню и обводки",MenuColor)));
         foreach(var t in data.Themes){
             var left=new StackPanel();left.Children.Add(Ui.Title(t.Name,17));
@@ -176,9 +254,9 @@ internal sealed partial class Desktop {
     }
     void MenuColor(){
         var f=new FormBox(Window,"Меню и обводки",480);f.Window.Height=410;
-        var a=f.Input("Начало градиента · #RRGGBB",T.Accent);
-        var b=f.Input("Конец градиента · #RRGGBB",T.End);
-        var value=f.Input("Цвет меню и списков · оставь пустым для цвета окна",T.MenuBackground);
+        var a=ColorInput(f,"Начало градиента · #RRGGBB",T.Accent);
+        var b=ColorInput(f,"Конец градиента · #RRGGBB",T.End);
+        var value=ColorInput(f,"Цвет меню и списков · оставь пустым для цвета окна",T.MenuBackground);
         if(f.Run(delegate{
             string hex=value.Text.Trim();
             if(!Store.ColorOk(a.Text.Trim())||!Store.ColorOk(b.Text.Trim())||(hex!=""&&!Store.ColorOk(hex)))throw new IOException("Укажи цвет в формате #8154EF.");
@@ -188,7 +266,7 @@ internal sealed partial class Desktop {
     void QuietIconSettings(){
         var f=new FormBox(Window,"Не беспокоить",460);f.Window.Height=315;
         var t=Store.Clone(T);
-        var color=f.Input("Цвет кнопки · #RRGGBB",t.Button);
+        var color=ColorInput(f,"Цвет кнопки · #RRGGBB",t.Button);
         f.Fields.Children.Add(Ui.Row(Ui.Button("Выбрать значок…",delegate{
             var d=new OpenFileDialog{Filter="Изображение|*.png;*.jpg;*.jpeg;*.bmp"};if(d.ShowDialog(f.Window)!=true)return;
             if(new FileInfo(d.FileName).Length>12*1024*1024)throw new IOException("Выбери изображение до 12 МБ.");
@@ -203,10 +281,10 @@ internal sealed partial class Desktop {
         var t=Store.Clone(orig??T);if(orig==null){t.Id=Store.Id();t.Name="Своя тема";}
         var f=new FormBox(Window,"Цвета темы");f.Window.Height=Math.Min(555,SystemParameters.WorkArea.Height*.88);
         var n=f.Input("Название",t.Name);
-        var title=f.Input("Шапка · #RRGGBB или пусто для цвета окна",t.TitleBackground);
-        var glow=f.Input("Подсветка кнопок и переключателей · #RRGGBB",t.Glow);
-        var sidebar=f.Input("Боковая панель · #RRGGBB",t.Sidebar);
-        var surface=showing=="solid"?f.Input("Сплошной фон · #RRGGBB",t.Background):null;
+        var title=ColorInput(f,"Шапка · #RRGGBB или пусто для цвета окна",t.TitleBackground);
+        var glow=ColorInput(f,"Подсветка кнопок и переключателей · #RRGGBB",t.Glow);
+        var sidebar=ColorInput(f,"Боковая панель · #RRGGBB",t.Sidebar);
+        var surface=showing=="solid"?ColorInput(f,"Сплошной фон · #RRGGBB",t.Background):null;
         if(orig!=null&&data.Themes.Count>1)f.Fields.Children.Add(Ui.Button("Удалить тему",delegate{
             if(!Ui.Ask("Удалить тему «"+orig.Name+"»?"))return;
             data.Themes.Remove(orig);foreach(var p in data.Profiles.Where(p=>p.Theme==orig.Id))p.Theme=data.Themes[0].Id;

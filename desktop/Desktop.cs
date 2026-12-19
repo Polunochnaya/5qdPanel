@@ -101,7 +101,7 @@ internal sealed partial class Desktop {
         tray=new Forms.NotifyIcon();trayIcon=TrayIcon();
         tray.Icon=trayIcon;tray.Text="5qdPanel";tray.MouseClick+=delegate(object sender,Forms.MouseEventArgs e){if(e.Button==Forms.MouseButtons.Left)Ui.Guard(ToggleTray);};tray.Visible=true;
         ThemeApply();Draw();SetWidget();if(!fromTask)Window.Show();else new WindowInteropHelper(Window).EnsureHandle();timer.Start();SyncTasks();
-        if(!fromTask){Fire("open");if(data.Restore)foreach(var e in P.Programs.Where(e=>P.Previous.Contains(e.Id)))runner.Queue(e,e.Delay);}
+        if(!fromTask){StartSounds();Fire("open");if(data.Restore)foreach(var e in P.Programs.Where(e=>P.Previous.Contains(e.Id)))runner.Queue(e,e.Delay);}
         if(logon)Fire("logon");
         Record(null,"Профиль «"+P.Name+"» открыт");
     }
@@ -144,6 +144,16 @@ internal sealed partial class Desktop {
         using(var icon=TrayIcon()){if(icon.Width<16)throw new IOException("Tray icon");}
         var legacy=Store.Json.Deserialize<Theme>("{\"Id\":\"legacy\"}");
         if(!legacy.ValidSurfaces()||legacy.Background!="#0B0A0E")throw new IOException("Legacy theme defaults");
+        var upgraded=Store.Clone(s);
+        upgraded.Themes.Add(new Theme{Id="iris",Name="Ирис",Accent="#5451DB",End="#A897FF",Button="#5749C2"});
+        upgraded.Active.Theme="iris";Store.RetireIris(upgraded);Store.Validate(upgraded);
+        if(upgraded.Themes.Count!=1||upgraded.Active.Theme!="5qdPanel")throw new IOException("Theme migration");
+        upgraded.Music.File=Store.Id()+".mp3";upgraded.Voice.File=Store.Id()+".m4a";upgraded.Voice.Enabled=false;
+        upgraded.Decal.Id=Store.Id();upgraded.Decal.Scale=.23;upgraded.GifPercent=75;
+        var copy=Store.Clone(upgraded);Store.Validate(copy);
+        if(copy.Voice.Enabled||copy.Decal.Scale!=.23||copy.GifPercent!=75||copy.Music.File!=upgraded.Music.File)throw new IOException("Media settings");
+        copy.Music.File="../sound.mp3";
+        try{Store.Validate(copy);throw new IOException("Unsafe sound path");}catch(InvalidDataException){}
         var shell=new Desktop(s,null);
         shell.ThemeApply();
         var picker=new ComboBox{ItemsSource=new[]{"Один","Два"},SelectedIndex=0};
@@ -172,10 +182,24 @@ internal sealed partial class Desktop {
         foreach(string name in shell.nav){shell.page=name;shell.Draw();if(shell.pages.Children.Count==0)throw new IOException(name);}
         shell.Window.Show();
         CheckPanelLayout(shell);
-        if(shell.custom==null||!shell.custom.Animated||!shell.frames.IsEnabled)throw new IOException("Built-in GIF");
+        if(shell.custom==null||!shell.custom.Animated||!shell.animationClock.IsRunning)throw new IOException("Built-in GIF");
         for(int n=0;n<4;n++)shell.custom.Advance();
+        s.GifPercent=200;shell.WallpaperVisibility();
+        if(shell.FrameDuration()!=15)throw new IOException("GIF speed");
+        s.GifPercent=100;
+        shell.displayed="";shell.decalImage.Source=Ui.Picture(Ui.Resource("logo.png"));
+        shell.PositionSticker();shell.Window.UpdateLayout();
+        var original=shell.box;
+        shell.originBox=original;shell.edgeX=1;shell.edgeY=0;shell.DragSticker(new Vector(35,0));
+        if(!shell.layer.IsHitTestVisible||shell.box.Width<=original.Width||Math.Abs(shell.box.Width/shell.box.Height-original.Width/original.Height)>.001)throw new IOException("Sticker scale");
+        shell.originBox=shell.box;shell.edgeX=0;shell.DragSticker(new Vector(-10000,-10000));
+        if(shell.box.Left!=0||shell.box.Top!=0)throw new IOException("Sticker bounds");
+        shell.CancelSticker();shell.decalImage.Source=null;
+        if(shell.layer.IsHitTestVisible||shell.draft!=null||s.Decal.Scale!=.36)throw new IOException("Sticker lock");
+        if(!(Application.Current.FindResource("ColorSlider") is Style)||Swatches.Any(x=>!Store.ColorOk(x)))throw new IOException("Palette");
+        Console.WriteLine("Passed theme migration, media settings, sticker movement, resizing and lock, palette and GIF speed.");
         s.AnimateWallpaper=false;shell.WallpaperVisibility();
-        if(shell.frames.IsEnabled)throw new IOException("Pause GIF");
+        if(shell.animationClock.IsRunning)throw new IOException("Pause GIF");
         s.PanelTop=true;shell.ApplyPin();
         if(!shell.Window.Topmost || (string)shell.fullPin.ToolTip!=(string)shell.compactPin.ToolTip)throw new IOException("Pin state");
         var remove=RemoveButton("Test",delegate{});
@@ -191,8 +215,11 @@ internal sealed partial class Desktop {
            shell.Window.WindowStyle!=WindowStyle.None || !shell.Window.AllowsTransparency || shell.restoreSwitch.IsChecked!=true)
             throw new IOException("Compact window and switch");
         CheckPanelLayout(shell);
+        var work=shell.MonitorWork();
+        if(Math.Abs(shell.Window.Left-Math.Max(work.Left,work.Right-shell.Window.Width-12))>2 ||
+           Math.Abs(shell.Window.Top-Math.Max(work.Top,work.Bottom-shell.Window.Height-12))>2)throw new IOException("Compact docking");
         if(shell.closeCompact==null || shell.quietCompact==null)throw new IOException("Missing compact controls");
-        if(!shell.Window.Topmost||shell.frames.IsEnabled)throw new IOException("Compact preferences lost");
+        if(!shell.Window.Topmost||shell.animationClock.IsRunning)throw new IOException("Compact preferences lost");
         foreach(int percent in ZoomLevels){
             s.CompactPercent=percent;shell.ResizeCompact();CheckPanelLayout(shell);
             if(Math.Abs(shell.Window.Width-360*shell.effectiveScale)>1 || shell.effectiveScale>percent/100.0 ||
@@ -202,7 +229,7 @@ internal sealed partial class Desktop {
         s.PanelTop=false;shell.ApplyPin();
         if(shell.Window.Topmost)throw new IOException("Unpin");
         s.AnimateWallpaper=true;shell.WallpaperVisibility();
-        if(!shell.frames.IsEnabled)throw new IOException("Resume GIF");
+        if(!shell.animationClock.IsRunning)throw new IOException("Resume GIF");
         var gif=new Wallpaper(Convert.FromBase64String("R0lGODlhAgACAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQABAAAACwAAAAAAgACAAACAoRRACH5BAAJAAAALAAAAAACAAIAgAAA/wAAAAIChFEAOw=="));
         if(!gif.Animated||gif.Delay!=40)throw new IOException("GIF first delay");
         gif.Advance();
@@ -212,7 +239,7 @@ internal sealed partial class Desktop {
         if(sample[0]!=unchecked((int)0xff0000ff))throw new IOException("GIF blue frame");
         shell.SetWallpaper("test",gif);CheckPanelLayout(shell);
         s.AnimateWallpaper=false;shell.WallpaperVisibility();
-        if(shell.frames.IsEnabled||shell.backdrop.Background!=gif.Brush)throw new IOException("Custom GIF pause");
+        if(shell.animationClock.IsRunning||shell.backdrop.Background!=gif.Brush)throw new IOException("Custom GIF pause");
         s.AnimateWallpaper=true;
         Console.WriteLine("Passed pin, animated wallpaper, pause, delete alignment and compact zoom checks.");
         shell.SetWallpaper("solid",null);
@@ -251,6 +278,7 @@ internal sealed partial class Desktop {
     void Draw(){
         if(rendering)return;rendering=true;
         try {
+            RefreshSticker();
             side.Children.Clear();top.Children.Clear();pages.Children.Clear();status.Clear();
             if(compact){DrawCompact();TrayMenu();return;}
             var caption=Ui.Text("Профиль",12,"#BCAFC9");caption.Foreground=SurfaceTheme.Contrast(T.Sidebar);side.Children.Add(caption);

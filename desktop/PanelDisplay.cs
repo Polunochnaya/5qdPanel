@@ -52,21 +52,24 @@ internal sealed partial class Desktop {
             AutomationProperties.SetItemStatus(b,on?"Закреплено":"Не закреплено");
         }
     }
-    void CompactSize(Point anchor){
+    Rect MonitorWork(){
         var source=PresentationSource.FromVisual(Window);
         var toDip=source.CompositionTarget.TransformFromDevice;
         var area=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(Window).Handle).WorkingArea;
-        var work=new Rect(toDip.Transform(new Point(area.Left,area.Top)),toDip.Transform(new Point(area.Right,area.Bottom)));
+        return new Rect(toDip.Transform(new Point(area.Left,area.Top)),toDip.Transform(new Point(area.Right,area.Bottom)));
+    }
+    void CompactSize(Rect work,bool dock){
+        double right=Window.Left+Window.Width,top=Window.Top;
         effectiveScale=Math.Min(data.CompactPercent/100.0,Math.Min(work.Width/360,work.Height/123));
         double width=Math.Ceiling(360*effectiveScale);
         double height=Math.Min(work.Height,Math.Ceiling(Math.Min(490,68+55*Math.Max(1,P.Programs.Count))*effectiveScale));
         compactView.LayoutTransform=new ScaleTransform(effectiveScale,effectiveScale);
         Window.Width=width;Window.Height=height;
-        Window.Left=Math.Max(work.Left,Math.Min(work.Right-width,anchor.X-width));
-        Window.Top=Math.Max(work.Top,Math.Min(work.Bottom-height,anchor.Y));
+        Window.Left=Math.Max(work.Left,Math.Min(work.Right-width,(dock?work.Right-12:right)-width));
+        Window.Top=Math.Max(work.Top,Math.Min(work.Bottom-height,dock?work.Bottom-height-12:top));
     }
     void ResizeCompact(){
-        if(compact)CompactSize(new Point(Window.Left+Window.Width,Window.Top));
+        if(compact){CompactSize(MonitorWork(),false);RefreshSticker();}
     }
     void DisplayPreferences(Panel host){
         var animation=new CheckBox{Content="Анимация GIF и фирменного фона",IsChecked=data.AnimateWallpaper,Margin=new Thickness(0,6,0,6)};

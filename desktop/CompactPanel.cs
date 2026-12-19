@@ -105,20 +105,19 @@ internal sealed partial class Desktop {
         compactView.Children.Add(header);
         compactView.Children.Add(new ScrollViewer { Content=compactRows, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled });
         compactView.Visibility=Visibility.Collapsed;
-        frame.Children.Add(compactView); Window.Content=frame;
+        frame.Children.Add(compactView); Window.Content=frame;BuildSticker(title,titleBrand);
     }
 
     void SetCompact(bool enable) {
         if(enable == compact)return;
+        CancelSticker();
         if(enable) {
             wasMaximized=Window.WindowState==WindowState.Maximized;
             fullBounds=wasMaximized ? Window.RestoreBounds : new Rect(Window.Left,Window.Top,Window.Width,Window.Height);
-            var position=Window.PointToScreen(new Point(Math.Max(0,Window.ActualWidth),0));
-            var source=PresentationSource.FromVisual(Window);
-            var logical=source.CompositionTarget.TransformFromDevice.Transform(position);
+            var work=MonitorWork();
             Window.WindowState=WindowState.Normal;
             Window.MinWidth=0; Window.MinHeight=0; Window.ResizeMode=ResizeMode.NoResize;
-            CompactSize(logical);
+            CompactSize(work,true);
         } else {
             Window.ResizeMode=ResizeMode.CanResize;
             Window.MinWidth=725; Window.MinHeight=485; Window.Width=fullBounds.Width; Window.Height=fullBounds.Height;

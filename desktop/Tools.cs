@@ -98,7 +98,7 @@ internal sealed partial class Desktop {
         var next=Store.FromFile(d.FileName);
         if(data.Profiles.Any(p=>p.Programs.Any(runner.Owns)))throw new IOException("Перед заменой конфигурации выключи программы, запущенные через 5qdPanel.");
         if(!Ui.Ask("Заменить конфигурацию? Профилей: "+next.Profiles.Count+", программ: "+next.Profiles.Sum(p=>p.Programs.Count)+". Пути и правила берутся из выбранного файла. Включённые правила смогут запускать эти программы. Текущие настройки сохранятся в settings.json.bak."))return false;
-        Store.Write(Store.FileName,next,true);foreach(var e in data.Profiles.SelectMany(p=>p.Programs))runner.Cancel(e);data=next;SyncTasks();runner.Adopt(data.Profiles.SelectMany(p=>p.Programs));runner.Detect(P.Programs);ThemeApply();ResizeCompact();KeysApply();Draw();SetWidget();Record(null,"Настройки импортированы");return true;
+        Store.Write(Store.FileName,next,true);foreach(var e in data.Profiles.SelectMany(p=>p.Programs))runner.Cancel(e);StopSounds();data=next;SyncTasks();runner.Adopt(data.Profiles.SelectMany(p=>p.Programs));runner.Detect(P.Programs);ThemeApply();ResizeCompact();KeysApply();Draw();SetWidget();Record(null,"Настройки импортированы");return true;
     }
     void EditMenu(Window owner){
         var f=new FormBox(owner,"Контекстное меню трея");var labels=new Dictionary<string,string>{{"open","Открыть 5qdPanel"},{"quiet","Не беспокоить"},{"widget","Виджет"},{"programs","Список программ"},{"exit","Выйти"}};

@@ -27,9 +27,9 @@ try {
     $outStream = [IO.File]::Create((Join-Path $publish '5quad Panel.exe'))
     try { $inStream.CopyTo($outStream) } finally { $inStream.Dispose(); $outStream.Dispose() }
 } finally { $zip.Dispose() }
-function Build-Fixture($version, $body, $entry='5quad Panel.exe') {
+function Build-Fixture($version, $body, $entry='5quad Panel.exe', $series=0) {
     [IO.File]::WriteAllText((Join-Path $publish 'a.txt'),$body)
-    [IO.File]::WriteAllText($meta,(@{id=$id;name=$name;version=$version;entry=$entry} | ConvertTo-Json))
+    [IO.File]::WriteAllText($meta,(@{id=$id;name=$name;version=$version;entry=$entry;series=$series} | ConvertTo-Json))
     & python (Join-Path $root 'build.py') --publish $publish --product $meta --package (Join-Path $dist 'fixture.zip')
     if ($LASTEXITCODE) { throw 'Packaging failed' }
 }
@@ -81,6 +81,12 @@ Require ((Test-Path $target) -and -not (Test-Path (Join-Path $dest '5quad Panel.
 Require ((Get-ItemProperty $arp).DisplayName -eq $name) 'Installed Apps name failed'
 Require ((Get-ItemProperty $runKey)."UtilitySetup-$id" -eq ('"'+$target+'" --logon')) 'Startup migration failed'
 Require (([IO.File]::ReadAllText((Join-Path $data 'profiles.json'))) -eq 'preserve') 'Rebrand lost user data'
+Build-Fixture '1.5.3' 'test build' '5qdPanel.exe'; Load-Fixture
+Require ($e.Execute($s,$false,$null) -eq '') 'Test series installation failed'
+Build-Fixture '1.0' 'stable' '5qdPanel.exe' 1; Load-Fixture
+Require ($e.Execute($s,$false,$null) -eq '') 'Stable series upgrade failed'
+Require ($e.Read().product.series -eq 1 -and $e.Read().product.version -eq '1.0') 'Incorrect stable version'
+Require (([IO.File]::ReadAllText((Join-Path $data 'profiles.json'))) -eq 'preserve') 'Stable upgrade lost data'
 $export=Join-Path $test 'export.zip' 
 Require ($e.Execute($null,$false,$export) -eq '') 'Keep-data uninstall failed'
 Require ((Test-Path $export) -and (Test-Path $data) -and (Test-Path (Join-Path $dest 'unmanaged.txt'))) 'Data or third-party files missing'

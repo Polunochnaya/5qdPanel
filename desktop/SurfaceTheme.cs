@@ -17,13 +17,17 @@ internal static class SurfaceTheme {
     internal static Brush Contrast(string hex){return Brush(Ink(Parse(hex)));}
     static Color Ink(Color c){return Luminance(c)>.179?Colors.Black:Colors.White;}
     static SolidColorBrush Brush(Color c){var b=new SolidColorBrush(c);b.Freeze();return b;}
-    static Color Tint(Color surface,Color accent,double amount){
+    internal static Color Tint(Color surface,Color accent,double amount){
         return Color.FromRgb((byte)Math.Round(surface.R*(1-amount)+accent.R*amount),
             (byte)Math.Round(surface.G*(1-amount)+accent.G*amount),
             (byte)Math.Round(surface.B*(1-amount)+accent.B*amount));
     }
-    internal static void DarkText(FrameworkElement element){
-        foreach(var key in TextColors)element.Resources[key]=Ui.Paint(key);
+    internal static bool Light {get;private set;}
+    internal static Color Glow=Color.FromRgb(151,65,255);
+    internal static Brush Get(string key){return Application.Current.TryFindResource(key) as Brush??Brushes.White;}
+    internal static void Brand(StackPanel row,string label){
+        ((FrameworkElement)row.Children[1]).SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"BrandBrush");
+        ((FrameworkElement)row.Children[2]).SetResourceReference(System.Windows.Shapes.Shape.FillProperty,label);
     }
     internal static void Bind(Window window){
         Motion.WindowIn(window);
@@ -37,6 +41,37 @@ internal static class SurfaceTheme {
         title=String.IsNullOrEmpty(theme.TitleBackground)?bg:Parse(theme.TitleBackground);
         menuInk=Ink(menu);titleInk=Ink(title);
         accent=Parse(theme.Accent);
+        res["Accent"]=Ui.Paint(theme.Accent);res["End"]=Ui.Paint(theme.End);
+        res["Outline"]=Ui.Gradient(theme.Accent,theme.End);
+        Light=Ink(bg)==Colors.Black;
+        Glow=Parse(theme.Glow);
+        bool originalTheme=theme.Id=="5qdPanel"&&!theme.UseAccentTints&&!Light;
+        var rail=Parse(theme.Sidebar);
+        var nav=originalTheme?Parse("#292034"):Tint(rail,accent,.14);
+        var action=Parse(theme.Button);
+        var active=Tint(action,accent,.26);
+        res["ActionInk"]=Brush(Ink(action));
+        res["ActionSurface"]=Brush(action);
+        res["ActiveSurface"]=new LinearGradientBrush(action,active,30);
+        res["NavSelected"]=Brush(nav);res["NavInk"]=Brush(Ink(nav));
+        res["CardSurface"]=Brush(Light?bg:originalTheme?Parse("#151218"):Tint(bg,accent,.065));
+        res["CardEdge"]=Brush(originalTheme?Parse("#38303F"):Tint(bg,accent,Light ? .24:.28));
+        res["ControlSurface"]=Brush(originalTheme?Parse("#211B2C"):Tint(bg,accent,.105));
+        res["ButtonSurface"]=Brush(originalTheme?Parse("#101014"):Tint(bg,accent,.045));
+        res["IconSurface"]=Brush(originalTheme?Parse("#392448"):Tint(bg,accent,.19));
+        res["FieldSurface"]=Brush(originalTheme?Parse("#19161F"):Tint(bg,accent,.065));
+        res["FieldEdge"]=Brush(originalTheme?Parse("#826E98"):Tint(bg,accent,.65));
+        bool originalSwitch=theme.Id=="5qdPanel";
+        res["TrackSurface"]=originalSwitch?res["ControlSurface"]:Brush(Tint(bg,accent,Light ? .22:.12));
+        res["TrackEdge"]=originalSwitch?res["Outline"]:res["FieldEdge"];
+        res["TrackActive"]=originalSwitch?res["ActiveSurface"]:Brush(Light?accent:action);
+        res["TrackInk"]=originalSwitch?res["ActionInk"]:Brush(Ink(Light?accent:action));
+        res["CheckedSurface"]=Brush(Light?accent:action);
+        res["CheckInk"]=Brush(Ink(Light?accent:action));
+        res["BrandBrush"]=originalTheme?Ui.Gradient("#8F4CF0","#D5A2FF"):Light?(Brush)Brush(Ink(rail)):Ui.Gradient(theme.Accent,theme.End);
+        res["DangerInk"]=Ui.Paint(Light?"#AC1639":"#FFA5C2");
+        res["DangerEdge"]=Ui.Paint(Light?"#D198A8":"#6A405C");
+        res["DangerSurface"]=Ui.Paint(Light?"#FFF5F6":"#201622");
         hover=Tint(menu,accent,.32);
         var selected=Tint(menu,accent,.20);
         res["MenuSelected"]=Brush(selected);res["SelectedInk"]=Brush(Ink(selected));
@@ -47,7 +82,7 @@ internal static class SurfaceTheme {
         res["MenuHover"]=Brush(hover);res["HoverInk"]=Brush(Ink(hover));
         foreach(var key in TextColors){
             var original=Parse(key);double a=Luminance(original)+.05,b=Luminance(bg)+.05;
-            res[key]=Brush(Math.Max(a,b)/Math.Min(a,b)>=4.5?original:Ink(bg));
+            res[key]=Brush(Light?Colors.Black:Math.Max(a,b)/Math.Min(a,b)>=4.5?original:Ink(bg));
         }
         foreach(Window w in Application.Current.Windows)PanelUI.Caption.Apply(w,title,titleInk);
     }

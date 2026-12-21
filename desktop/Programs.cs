@@ -41,16 +41,21 @@ internal sealed partial class Desktop {
             var initial=Ui.Title(System.Globalization.StringInfo.GetNextTextElement(e.Name),16);
             initial.HorizontalAlignment=HorizontalAlignment.Center;
             mark=new Border{Child=assigned==null?(UIElement)initial:LogoGallery.Icon(assigned,28),Width=32,Height=32,
-                VerticalAlignment=VerticalAlignment.Center,Background=Ui.Paint("#392448"),CornerRadius=new CornerRadius(7),Margin=new Thickness(0,0,10,0)};
+                VerticalAlignment=VerticalAlignment.Center,Background=SurfaceTheme.Get("IconSurface"),CornerRadius=new CornerRadius(7),Margin=new Thickness(0,0,10,0)};
             toggle.IsEnabled=!String.IsNullOrEmpty(e.Path);
         }else mark=LogoButton(e);
         DockPanel.SetDock(mark,Dock.Left);body.Children.Add(mark);body.Children.Add(Ui.Pair(left,controls));
         var card=Ui.Card(body);
         if(compactRow){
-            card.Background=Ui.Paint("#BA17131F");card.Padding=new Thickness(8,5,5,5);card.Margin=new Thickness(0,0,0,4);
+            card.Padding=new Thickness(8,5,5,5);card.Margin=new Thickness(0,0,0,4);
         }
+        int previousState=-1;
         Action update=delegate{
-            bool live=runner.Active(e),pending=Waiting(e);toggle.IsChecked=live||pending;
+            bool live=runner.Active(e),pending=Waiting(e);
+            int nextState=(live?1:0)|(pending?2:0)|(String.IsNullOrEmpty(e.Path)?4:0);
+            if(toggle.IsChecked!=(live||pending))toggle.IsChecked=live||pending;
+            if(previousState==nextState)return;
+            previousState=nextState;
             state.Text=String.IsNullOrEmpty(e.Path)?"Путь ещё не выбран":pending?"Ожидает запуска":live?"Работает":"Выключено";
             toggle.ToolTip=pending?"Отменить запуск":live?"Закрыть приложение":"Запустить приложение";
             Motion.Active(card,live);

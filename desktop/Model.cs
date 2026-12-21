@@ -38,29 +38,19 @@ public class Profile {
 }
 public class Theme {
     public string Id="5qdPanel", Name="5qdPanel", Accent="#8154EF", End="#C298FA", Button="#7C41D8", QuietIcon="";
+    public bool UseAccentTints=false;
     public string Sidebar="#100E14", Glow="#9741FF";
     public string Background="#0B0A0E", MenuBackground="", TitleBackground="";
     public bool ValidSurfaces(){return Store.ColorOk(Sidebar)&&Store.ColorOk(Glow)&&Store.ColorOk(Background) && (String.IsNullOrEmpty(MenuBackground)||Store.ColorOk(MenuBackground)) && (String.IsNullOrEmpty(TitleBackground)||Store.ColorOk(TitleBackground));}
     public override string ToString(){return Name;}
 }
-public class SoundSlot {
-    public string File="",Name="";
-    public bool Enabled=true;
-}
-public class Sticker {
-    public string Id="";
-    public double X=.96,Y=.96,Scale=.36;
-}
 public class Settings {
-    public Sticker Decal=new Sticker();
-    public SoundSlot Music=new SoundSlot(),Voice=new SoundSlot();
-    public int GifPercent=100;
     public List<AppLogo> Logos=new List<AppLogo>();
     public int Format=2; public string Current="";
     public List<Profile> Profiles=new List<Profile>(); public List<Theme> Themes=new List<Theme>();
     public bool Widget=false, WidgetTop=false, TrayClose=true, Restore=false, Hotkeys=false;
     public double WidgetX=-99999,WidgetY=-99999;
-    public bool PanelTop=false, AnimateWallpaper=true;
+    public bool PanelTop=false;
     public int CompactPercent=100;
     public string Wallpaper="builtin", CompactKey="";
     public string WindowKey="Ctrl+Alt+E", QuietKey="Ctrl+Alt+D";
@@ -75,8 +65,35 @@ public static class Store {
     public static readonly string FileName=Path.Combine(Root,"settings.json");
     public static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=12*1024*1024,RecursionLimit=40};
     public static string Id(){return Guid.NewGuid().ToString("N");}
+    internal static bool Preset(string id){
+        return id=="5qdPanel"||id=="preset-red"||id=="preset-blue"||id=="preset-white";
+    }
+    // Older releases changed the display name but kept the old built-in ID.
+    // User-created themes have GUID keys and can share a display name.
+    static void NormalizeOriginal(Settings s){
+        var old=s.Themes.FirstOrDefault(t=>!Key(t.Id)&&!Preset(t.Id)&&t.Name=="5qdPanel");
+        if(old==null)return;
+        var current=s.Themes.FirstOrDefault(t=>t.Id=="5qdPanel");
+        if(current!=null && current.Name!="5qdPanel")return;
+        var keep=(current!=null && s.Active.Theme==current.Id)?current:old;
+        if(current!=null)s.Themes.Remove(keep==old?current:old);
+        foreach(var profile in s.Profiles)
+            if(profile.Theme==old.Id)profile.Theme="5qdPanel";
+        if(keep==old){old.Id="5qdPanel";old.UseAccentTints=true;}
+    }
+    internal static void AddPresets(Settings s){
+        NormalizeOriginal(s);
+        var presets=new[]{
+            new Theme(),
+            new Theme{Id="preset-red",Name="Красная",Accent="#F45465",End="#FF9D95",Button="#AC203F",Glow="#FF354F",Sidebar="#1B1015",Background="#10090C",TitleBackground="#160C10",MenuBackground="#231318"},
+            new Theme{Id="preset-blue",Name="Синяя",Accent="#448EFF",End="#78D7FF",Button="#1854BA",Glow="#269EFF",Sidebar="#0D1729",Background="#070E1C",TitleBackground="#091426",MenuBackground="#0F203A"},
+            new Theme{Id="preset-white",Name="Белая",Accent="#6556AD",End="#9588CF",Button="#DFD9F9",Glow="#8974DB",Sidebar="#F4F4FA",Background="#FFFFFF",TitleBackground="#FFFFFF",MenuBackground="#FFFFFF"}
+        };
+        foreach(var theme in presets)
+            if(!s.Themes.Any(t=>t.Id==theme.Id))s.Themes.Add(theme);
+    }
     public static Settings Defaults(){
-        var s=new Settings();var p=new Profile();s.Current=p.Id;s.Profiles.Add(p);s.Themes.Add(new Theme());
+        var s=new Settings();var p=new Profile();s.Current=p.Id;s.Profiles.Add(p);AddPresets(s);
 
         foreach(var n in new[]{"Zapret","Discord","Steam","Spotify","AmneziaVPN"})p.Programs.Add(new Entry{Name=n});
         return s;
@@ -86,14 +103,7 @@ public static class Store {
     static bool Text(string s){return !String.IsNullOrWhiteSpace(s)&&s.Length<=150;}
     public static bool ColorOk(string s){return s!=null&&System.Text.RegularExpressions.Regex.IsMatch(s,"^#[0-9a-fA-F]{6}$");}
     public static void Validate(Settings s){
-        Check(s!=null && s.Format==2 && s.Profiles!=null && s.Profiles.Count>0 && s.Profiles.Count<=128 && s.Themes!=null && s.Themes.Count>0 && s.Themes.Count<=100,"Неизвестный формат конфигурации.");
-        Check(s.GifPercent>=25 && s.GifPercent<=200 && s.GifPercent%25==0,"Неверная скорость GIF.");
-        var d=s.Decal;
-        Check(d!=null && (d.Id==""||Key(d.Id)) && d.X>=0 && d.X<=1 && d.Y>=0 && d.Y<=1 && d.Scale>=.06 && d.Scale<=1,"Проверь положение стикера.");
-        foreach(var slot in new[]{s.Music,s.Voice})
-            Check(slot!=null && slot.Name!=null && slot.Name.Length<=260 && slot.File!=null &&
-                (slot.File=="" || (slot.File.Length==36 && Key(slot.File.Substring(0,32)) &&
-                (slot.File.EndsWith(".mp3",StringComparison.Ordinal)||slot.File.EndsWith(".m4a",StringComparison.Ordinal)))),"Проверь файл звука.");
+        Check(s!=null && s.Format==2 && s.Profiles!=null && s.Profiles.Count>0 && s.Profiles.Count<=128 && s.Themes!=null && s.Themes.Count>0 && s.Themes.Count<=104 && s.Themes.Count(t=>t!=null&&!Preset(t.Id))<=100,"Неизвестный формат конфигурации.");
         Check(Desktop.ZoomLevels.Contains(s.CompactPercent),"Недопустимый масштаб панели.");
         Check(s.Wallpaper=="builtin" || s.Wallpaper=="solid" || Key(s.Wallpaper),"Неверный идентификатор фона.");
         Check(s.Logos!=null && s.Logos.Count<=200,"Некорректная галерея.");
@@ -137,7 +147,7 @@ public static class Store {
         if(original==null){original=new Theme();s.Themes.Insert(0,original);}
         foreach(var p in s.Profiles.Where(p=>p.Theme=="iris"))p.Theme=original.Id;
     }
-    public static Settings FromFile(string path){if(new FileInfo(path).Length>12*1024*1024)throw new IOException("Слишком большой файл.");var s=Json.Deserialize<Settings>(File.ReadAllText(path));Automation.Migrate(s);Validate(s);foreach(var t in s.Themes)if(!Key(t.Id)&&(t.Name=="VibePanel"||t.Name=="5quad Panel"||t.Name==PanelUI.Compatibility.LegacyName))t.Name="5qdPanel";RetireIris(s);return s;}
+    public static Settings FromFile(string path){if(new FileInfo(path).Length>12*1024*1024)throw new IOException("Слишком большой файл.");var s=Json.Deserialize<Settings>(File.ReadAllText(path));Automation.Migrate(s);Validate(s);foreach(var t in s.Themes)if(!Key(t.Id)&&!Preset(t.Id)&&t.Id!="iris"&&(t.Name=="5quad Panel"||String.Equals(t.Name,t.Id,StringComparison.OrdinalIgnoreCase)||t.Name=="VibePanel"))t.Name="5qdPanel";RetireIris(s);AddPresets(s);Validate(s);return s;}
     public static Settings Load(){return File.Exists(FileName)?FromFile(FileName):Defaults();}
     public static void Write(string file,Settings s,bool backup){
         Validate(s);Directory.CreateDirectory(Path.GetDirectoryName(file));

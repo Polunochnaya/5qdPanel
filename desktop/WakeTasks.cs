@@ -8,7 +8,7 @@ using System.Security.Principal;
 
 namespace PanelDesktop {
 internal sealed class WakeTasks {
-    const string Marker=PanelUI.Compatibility.LegacyName+"."+Store.ProductId;
+    const string Marker="5qdPanel."+Store.ProductId;
     readonly string folderName="UtilitySetup-"+Store.ProductId;
     string last=null;
     internal void Sync(Settings data,string exe){

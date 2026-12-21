@@ -81,16 +81,28 @@ internal static class Behavior {
             Automation.Migrate(data);Automation.Migrate(data);Store.Validate(data);
             Check(data.Active.Rules.Count==2&&Automation.Basic(data.Active,e,"open").DelaySeconds==30&&Automation.Basic(data.Active,e,"lifetime").Minutes==8&&e.HideConsole,"Legacy settings migration");
             var png=Path.Combine(folder,"test.png");File.WriteAllBytes(png,Ui.Resource("logo.png"));
-            var load=typeof(Desktop).GetMethod("Png",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
-            var decal=(BitmapSource)load.Invoke(null,new object[]{png});
-            var rgba=new int[decal.PixelWidth*decal.PixelHeight];
-            decal.CopyPixels(rgba,decal.PixelWidth*4,0);
-            Check(decal.IsFrozen&&rgba.Any(v=>(v>>24)==0)&&rgba.Any(v=>(v>>24)!=0),"Sticker alpha");
-            using(var gif=new Wallpaper(Ui.Resource("panel-drift.gif"))){
-                var clock=Stopwatch.StartNew();
-                for(int i=0;i<90;i++){gif.Advance();Check(gif.Delay==30,"Unexpected 5QUAD delay");}
-                Console.WriteLine("Passed 90 queued frames in "+clock.ElapsedMilliseconds+" ms, transparent PNG and RGB track.");
-            }
+            var art=(BitmapSource)Ui.Picture(Ui.Resource("pattern-mask.png"));
+            Check(art.IsFrozen&&art.PixelWidth==1280&&art.PixelHeight==720,"Static pattern");
+            var before=Store.Clone(data);
+            before.Themes.RemoveRange(1,3);
+            var prior=Path.Combine(folder,"previous.json");
+            var json=Store.Json.Serialize(before);
+            File.WriteAllText(prior,json.Substring(0,json.Length-1)+",\"GifPercent\":125,\"Decal\":{},\"Voice\":{},\"Music\":{}}");
+            var restored=Store.FromFile(prior);Store.AddPresets(restored);
+            Check(restored.Themes.Count==4&&restored.Active.Id==before.Active.Id&&restored.Colors.Id==before.Colors.Id,"Import and presets");
+            var legacyPanel=Store.Defaults();
+            var legacyTheme=new Theme{Id="legacy",Name="5quad Panel",Button="#5936AC"};
+            legacyPanel.Themes.Insert(0,legacyTheme);legacyPanel.Active.Theme=legacyTheme.Id;
+            legacyPanel.Profiles.Add(new Profile());
+            var customTheme=new Theme{Id=Store.Id(),Name="5qdPanel"};
+            legacyPanel.Themes.Add(customTheme);
+            File.WriteAllText(prior,Store.Json.Serialize(legacyPanel));
+            var merged=Store.FromFile(prior);Store.AddPresets(merged);Store.Validate(merged);
+            Check(merged.Themes.Count==5&&merged.Themes.Any(t=>t.Id==customTheme.Id)&&merged.Colors.Button==legacyTheme.Button&&
+                  merged.Profiles.All(p=>p.Theme=="5qdPanel"),"Original palette and custom themes");
+            Check(PanelFrame.EdgeOffset(7,367,0,1920,10)==-7&&PanelFrame.EdgeOffset(-363,-3,-1920,0,10)==3&&
+                  PanelFrame.EdgeOffset(22,382,0,1920,10)==0,"Compact snap");
+            Check(Desktop.CompactOrigin(0,1040,611,429,343,false,false)==697,"Zoom keeps bottom edge");
             var logo=LogoGallery.Import(png);File.Delete(png);data.Logos.Add(logo);e.LogoId=logo.Id;
             string settings=Path.Combine(folder,"settings.json");Store.Write(settings,data,false);
             var loaded=Store.FromFile(settings);Check(loaded.Logos.Single().Id==loaded.Active.Programs[0].LogoId&&LogoGallery.Icon(loaded.Logos[0],32).Source!=null,"Logo persistence");

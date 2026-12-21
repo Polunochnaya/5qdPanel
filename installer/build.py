@@ -38,6 +38,9 @@ def check_exe(path):
 def manifest(meta):
     data = json.loads(meta.read_text(encoding="utf-8-sig"))
     info = {k: data[k] for k in ("id", "name", "version", "entry")}
+    info["series"] = data.get("series", 0)
+    if type(info["series"]) is not int or not 0 <= info["series"] <= 2147483647:
+        raise ValueError("Invalid release series")
     uid = uuid.UUID(info["id"])
     if uid.int == 0 or str(uid) != info["id"].lower():
         raise ValueError("Expected a stable, nonzero product GUID in D format")
@@ -73,7 +76,9 @@ def build_package(folder, meta, dest):
                 raise ValueError(f"Unsupported publish tree: {path}")
             digest = hashlib.sha256()
             size = 0
-            with path.open("rb") as src, archive.open("app/" + name, "w", force_zip64=True) as out:
+            member=zipfile.ZipInfo("app/"+name)
+            member.compress_type=zipfile.ZIP_DEFLATED
+            with path.open("rb") as src, archive.open(member, "w", force_zip64=True) as out:
                 for chunk in iter(lambda: src.read(1048576), b""):
                     out.write(chunk)
                     digest.update(chunk)
@@ -82,7 +87,7 @@ def build_package(folder, meta, dest):
         raw = json.dumps(info, ensure_ascii=False, separators=(",", ":")).encode()
         if len(raw) > 16000000:
             raise ValueError("Manifest exceeds the installer's limit")
-        archive.writestr("product.json", raw)
+        archive.writestr(zipfile.ZipInfo("product.json"), raw, compress_type=zipfile.ZIP_DEFLATED)
 
 
 

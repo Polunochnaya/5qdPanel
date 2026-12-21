@@ -14,6 +14,28 @@ internal static class PanelFrame {
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window,uint flags);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr monitor,ref MonitorInfo info);
 
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromRect(ref NativeRect bounds,uint flags);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+
+    internal static int EdgeOffset(int start,int end,int near,int far,int threshold){
+        int a=near-start,b=far-end;
+        int offset=Math.Abs(a)<Math.Abs(b)?a:b;
+        return Math.Abs(offset)<=threshold?offset:0;
+    }
+    // WM_MOVING supplies screen pixels. Adjust the proposed rectangle only while dragging.
+    static bool SnapCompact(IntPtr hwnd,IntPtr parameter){
+        var r=(NativeRect)Marshal.PtrToStructure(parameter,typeof(NativeRect));
+        var info=new MonitorInfo{size=Marshal.SizeOf(typeof(MonitorInfo))};
+        if(!GetMonitorInfo(MonitorFromRect(ref r,2),ref info))return false;
+        int threshold=(int)Math.Round(10.0*GetDpiForWindow(hwnd)/96);
+        int dx=EdgeOffset(r.left,r.right,info.work.left,info.work.right,threshold);
+        int dy=EdgeOffset(r.top,r.bottom,info.work.top,info.work.bottom,threshold);
+        if(dx==0&&dy==0)return false;
+        r.left+=dx;r.right+=dx;r.top+=dy;r.bottom+=dy;
+        Marshal.StructureToPtr(r,parameter,false);
+        return true;
+    }
+
     // Keep maximizing within the work area of the window's current monitor.
     static void WorkArea(IntPtr window,IntPtr parameter) {
         var info = new MonitorInfo { size = Marshal.SizeOf(typeof(MonitorInfo)) };
@@ -34,6 +56,7 @@ internal static class PanelFrame {
             var source=(HwndSource)PresentationSource.FromVisual(window);
             source.AddHook(delegate(IntPtr hwnd,int message,IntPtr wp,IntPtr lp,ref bool handled) {
                 if(message==0x24){WorkArea(hwnd,lp);return IntPtr.Zero;} // WM_GETMINMAXINFO
+                if(message==0x216&&compact()&&SnapCompact(hwnd,lp)){handled=true;return new IntPtr(1);}
                 if(message!=0x84)return IntPtr.Zero; // WM_NCHITTEST
                 long screen=lp.ToInt64();
                 var p=window.PointFromScreen(new Point((short)screen,(short)(screen>>16)));

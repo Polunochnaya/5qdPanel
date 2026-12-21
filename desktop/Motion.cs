@@ -19,7 +19,7 @@ internal static class Motion {
             var box=(TextBox)sender;
             if(box!=ev.OriginalSource || (bool)box.GetValue(Hooked))return;
             box.SetValue(Hooked,true);
-            var glow=new DropShadowEffect{Color=Color.FromRgb(178,115,255),ShadowDepth=0,BlurRadius=12,Opacity=0};
+            var glow=new DropShadowEffect{Color=SurfaceTheme.Glow,ShadowDepth=0,BlurRadius=12,Opacity=0};
             box.Effect=glow;
             Action highlight=delegate{
                 double target=box.IsEnabled && (box.IsMouseOver||box.IsKeyboardFocusWithin) ? .68 : 0;
@@ -66,9 +66,9 @@ internal static class Motion {
     }
     internal static void Active(Border card,bool active){
         if(Equals(card.Tag,active))return;card.Tag=active;
-        if(!active){card.Effect=null;card.BorderBrush=Ui.Paint("#38303F");return;}
+        if(!active){card.Effect=null;card.BorderBrush=SurfaceTheme.Get("CardEdge");return;}
         card.SetResourceReference(Border.BorderBrushProperty,"Accent");
-        var glow=new DropShadowEffect{Color=Color.FromRgb(157,111,225),ShadowDepth=0,BlurRadius=10,Opacity=.28};card.Effect=glow;
+        var glow=new DropShadowEffect{Color=SurfaceTheme.Glow,ShadowDepth=0,BlurRadius=10,Opacity=.28};card.Effect=glow;
     }
 }
 }

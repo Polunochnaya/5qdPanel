@@ -6,10 +6,6 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 
 namespace PanelUI {
-// Shared by the old instance lock, process jobs and the task ownership check.
-internal static class Compatibility {
-    internal const string LegacyName="Eclipse";
-}
 internal static class Brand {
     static readonly ResourceDictionary words = Load();
     static ResourceDictionary Load() {
@@ -35,16 +31,26 @@ internal static class Brand {
         return shape;
     }
 
-    internal static StackPanel Lockup(ImageSource logo, double iconSize, double markHeight, string label, double nameHeight) {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-        var icon = new Image { Source = logo, Height = iconSize, Width = iconSize, Margin = new Thickness(0,0,5,0) };
+    internal static StackPanel Lockup(System.Windows.Media.Imaging.BitmapSource logo,double markHeight) {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
+            UseLayoutRounding=false,SnapsToDevicePixels=false,IsHitTestVisible=false };
+        // Same cap height and scale. The q descender extends below both the icon and Panel.
+        var mark=Word("5qd",markHeight,new LinearGradientBrush(Color.FromRgb(143,76,240), Color.FromRgb(213,162,255), 20));
+        double scale=markHeight/((Geometry)words["5qd"]).Bounds.Height;
+        double body=scale*((Geometry)words["Panel"]).Bounds.Height;
+        double descender=markHeight-body;
+        var cropped=new System.Windows.Media.Imaging.CroppedBitmap(logo,new Int32Rect(68,79,246,246));
+        cropped.Freeze();
+        double edge=body*246/239;
+        var icon=new Image { Source=cropped,Width=edge,Height=edge,VerticalAlignment=VerticalAlignment.Center,
+            Margin=new Thickness(0,0,10,descender) };
         RenderOptions.SetBitmapScalingMode(icon,BitmapScalingMode.HighQuality);
         row.Children.Add(icon);
-        row.Children.Add(Word("5qd",markHeight,new LinearGradientBrush(Color.FromRgb(143,76,240), Color.FromRgb(213,162,255), 20)));
-        var name = Word(label,nameHeight,Brushes.White);
-        name.Margin = new Thickness(7,0,0,0);
+        row.Children.Add(mark);
+        var name=Word("Panel",body,Brushes.White);
+        name.Margin=new Thickness(5,0,0,descender);
         row.Children.Add(name);
-        AutomationProperties.SetName(row,label=="Panel" ? "5qdPanel" : label);
+        AutomationProperties.SetName(row,"5qdPanel");
         return row;
     }
 }

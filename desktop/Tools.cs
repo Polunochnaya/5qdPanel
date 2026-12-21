@@ -98,7 +98,7 @@ internal sealed partial class Desktop {
         var next=Store.FromFile(d.FileName);
         if(data.Profiles.Any(p=>p.Programs.Any(runner.Owns)))throw new IOException("Перед заменой конфигурации выключи программы, запущенные через 5qdPanel.");
         if(!Ui.Ask("Заменить конфигурацию? Профилей: "+next.Profiles.Count+", программ: "+next.Profiles.Sum(p=>p.Programs.Count)+". Пути и правила берутся из выбранного файла. Включённые правила смогут запускать эти программы. Текущие настройки сохранятся в settings.json.bak."))return false;
-        Store.Write(Store.FileName,next,true);foreach(var e in data.Profiles.SelectMany(p=>p.Programs))runner.Cancel(e);StopSounds();data=next;SyncTasks();runner.Adopt(data.Profiles.SelectMany(p=>p.Programs));runner.Detect(P.Programs);ThemeApply();ResizeCompact();KeysApply();Draw();SetWidget();Record(null,"Настройки импортированы");return true;
+        Store.Write(Store.FileName,next,true);foreach(var e in data.Profiles.SelectMany(p=>p.Programs))runner.Cancel(e);data=next;SyncTasks();runner.Adopt(data.Profiles.SelectMany(p=>p.Programs));runner.Detect(P.Programs);ThemeApply();ResizeCompact();KeysApply();Draw();SetWidget();Record(null,"Настройки импортированы");return true;
     }
     void EditMenu(Window owner){
         var f=new FormBox(owner,"Контекстное меню трея");var labels=new Dictionary<string,string>{{"open","Открыть 5qdPanel"},{"quiet","Не беспокоить"},{"widget","Виджет"},{"programs","Список программ"},{"exit","Выйти"}};
@@ -107,20 +107,49 @@ internal sealed partial class Desktop {
             var move=Ui.Row(up,down);DockPanel.SetDock(move,Dock.Right);line.Children.Add(move);var cb=new CheckBox{Content=labels[key],IsChecked=enabled.Contains(key),IsEnabled=key!="open"&&key!="exit"};cb.Click+=delegate{if(cb.IsChecked==true)enabled.Add(key);else enabled.Remove(key);};line.Children.Add(cb);f.Fields.Children.Add(line);}};rebuild();
         if(f.Run(delegate{data.Menu=order.Where(enabled.Contains).ToList();Save();}))TrayMenu();
     }
-    StackPanel widgetBody;string widgetStamp="";
+    StackPanel widgetBody;
+    Profile widgetProfile;
+    Theme widgetTheme;
+    bool widgetQuiet;
+    string widgetTitle;
+    readonly List<Entry> widgetEntries=new List<Entry>();
+    readonly List<Action> widgetUpdates=new List<Action>();
+    void FreeWidgetRows(){
+        widgetBody=null;widgetProfile=null;widgetTheme=null;
+        widgetEntries.Clear();widgetUpdates.Clear();
+    }
     void SetWidget(){
-        if(widget!=null){var old=widget;widget=null;old.Close();}if(!data.Widget)return;
+        if(widget!=null){var old=widget;widget=null;FreeWidgetRows();old.Close();}if(!data.Widget)return;
         var w=new Window{Title="5qdPanel · Виджет",Width=280,SizeToContent=SizeToContent.Height,MaxHeight=410,WindowStyle=WindowStyle.ToolWindow,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Topmost=data.WidgetTop,Icon=logo};SurfaceTheme.Bind(w);widget=w;
         w.Left=Math.Max(SystemParameters.VirtualScreenLeft,Math.Min(data.WidgetX==-99999?SystemParameters.WorkArea.Right-300:data.WidgetX,SystemParameters.VirtualScreenLeft+SystemParameters.VirtualScreenWidth-280));
         w.Top=Math.Max(SystemParameters.VirtualScreenTop,Math.Min(data.WidgetY==-99999?SystemParameters.WorkArea.Top+75:data.WidgetY,SystemParameters.VirtualScreenTop+SystemParameters.VirtualScreenHeight-80));
-        widgetBody=new StackPanel{Margin=new Thickness(10)};w.Content=new ScrollViewer{Content=widgetBody,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};widgetStamp="";WidgetRows();
+        widgetBody=new StackPanel{Margin=new Thickness(10)};w.Content=new ScrollViewer{Content=widgetBody,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};WidgetRows();
         w.LocationChanged+=delegate{if(w==widget){data.WidgetX=w.Left;data.WidgetY=w.Top;}};
-        w.Closed+=delegate{if(w==widget&&!quitting){widget=null;data.Widget=false;Ui.Guard(delegate{Save();Draw();});}};w.Show();
+        w.Closed+=delegate{if(w==widget&&!quitting){widget=null;FreeWidgetRows();data.Widget=false;Ui.Guard(delegate{Save();Draw();});}};w.Show();
     }
     void WidgetRows(){
-        if(widget==null||widgetBody==null)return;string stamp=P.Id+T.Id+P.Quiet+String.Join("|",P.Programs.Select(e=>e.Id+e.Name+runner.Active(e)+Waiting(e)));
-        if(widgetStamp==stamp)return;widgetStamp=stamp;widgetBody.Children.Clear();widgetBody.Children.Add(Ui.Pair(Ui.Title(P.Name,16),Ui.Button("Открыть",Reveal)));
-        widgetBody.Children.Add(Ui.QuietButton(T,P.Quiet,ToggleQuiet));foreach(var e in P.Programs){var b=Ui.Button((runner.Active(e)?"●  ":Waiting(e)?"◷  ":"○  ")+e.Name,delegate{if(e.Path.Length==0)Reveal();Toggle(e);});b.HorizontalContentAlignment=HorizontalAlignment.Left;widgetBody.Children.Add(b);}
+        if(widget==null||widgetBody==null)return;
+        var profile=P;var theme=T;
+        if(widgetProfile!=profile||widgetTheme!=theme||widgetQuiet!=profile.Quiet||
+           widgetTitle!=profile.Name||!widgetEntries.SequenceEqual(profile.Programs)){
+            widgetProfile=profile;widgetTheme=theme;widgetQuiet=profile.Quiet;widgetTitle=profile.Name;
+            widgetEntries.Clear();widgetEntries.AddRange(profile.Programs);widgetUpdates.Clear();
+            widgetBody.Children.Clear();
+            widgetBody.Children.Add(Ui.Pair(Ui.Title(profile.Name,16),Ui.Button("Открыть",Reveal)));
+            widgetBody.Children.Add(Ui.QuietButton(theme,profile.Quiet,ToggleQuiet));
+            foreach(var e in profile.Programs){
+                var b=Ui.Button("",delegate{if(e.Path.Length==0)Reveal();Toggle(e);});
+                b.HorizontalContentAlignment=HorizontalAlignment.Left;
+                widgetBody.Children.Add(b);
+                string lastName=null,lastMark=null;
+                widgetUpdates.Add(delegate{
+                    var mark=runner.Active(e)?"●  ":Waiting(e)?"◷  ":"○  ";
+                    if(mark==lastMark&&lastName==e.Name)return;
+                    lastName=e.Name;lastMark=mark;b.Content=mark+e.Name;
+                });
+            }
+        }
+        foreach(var update in widgetUpdates)update();
     }
     void Journal(){pages.Children.Add(Ui.Row(Ui.Button("Обновить",Draw)));foreach(var line in log.Take(100)){var t=Ui.Text(line,13);t.Margin=new Thickness(0,4,0,4);pages.Children.Add(t);}}
 }

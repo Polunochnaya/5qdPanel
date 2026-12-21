@@ -40,9 +40,9 @@ internal static class Program {
                 if(configuration.Current!=args[1]||!configuration.Active.Rules.Any(r=>r.Id==args[2]&&r.Wake&&r.Enabled))return 0;
             }
             bool first;
-            using(var instance=new Mutex(true,@"Local\"+PanelUI.Compatibility.LegacyName+"-"+Store.ProductId,out first))
-            using(var loginSignal=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\VibePanel-Login-"+Store.ProductId))
-            using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\"+PanelUI.Compatibility.LegacyName+"-Open-"+Store.ProductId)){
+            using(var instance=new Mutex(true,@"Local\5qdPanel-"+Store.ProductId,out first))
+            using(var loginSignal=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\5qdPanel-Login-"+Store.ProductId))
+            using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\5qdPanel-Open-"+Store.ProductId)){
                 if(!first){if(logon)loginSignal.Set();else if(!wake)signal.Set();return 0;}
                 var shell=new Desktop(configuration??Store.Load(),signal);app.MainWindow=shell.Window;app.SessionEnding+=delegate{shell.EndSession();};shell.loginSignal=loginSignal;shell.Open(wake,logon);
                 app.Run();GC.KeepAlive(shell);return 0;
@@ -60,7 +60,7 @@ internal sealed partial class Desktop {
     readonly List<string> log=new List<string>();readonly HashSet<string> eventGuard=new HashSet<string>();
     readonly StackPanel pages=new StackPanel(),side=new StackPanel();
     readonly DockPanel top=new DockPanel();readonly ScrollViewer scroller=new ScrollViewer();
-    readonly TextBlock notice=Ui.Text("",12,"#D7B5F8");readonly ImageSource logo=Ui.Picture(Ui.Resource("logo.png"));
+    readonly TextBlock notice=Ui.Text("",12,"#D7B5F8");readonly System.Windows.Media.Imaging.BitmapSource logo=(System.Windows.Media.Imaging.BitmapSource)Ui.Picture(Ui.Resource("logo.png"));
     string page="Приложения",search="";bool quitting=false,hiding=false,rendering=false;long tick=0;Window widget;
     readonly string[] nav={"Приложения","Пространства","Автоматизация","Сеансы","Кастомизация","Настройки","Журнал"};
     readonly string[] glyphs={"\uE71D","\uE8B7","\uE823","\uE81C","\uE790","\uE713","\uE8FD"};
@@ -80,14 +80,14 @@ internal sealed partial class Desktop {
         runner.currentEntries=delegate{return data.Profiles.SelectMany(p=>p.Programs);};runner.Started=AfterStart;runner.Ended=AfterEnd;
         var grid=new Grid();
         var rail=new DockPanel{Margin=new Thickness(13,20,13,16)};
-        var brand=PanelUI.Brand.Lockup(logo,38,29,"Panel",22);
-        ((FrameworkElement)brand.Children[brand.Children.Count-1]).SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"RailInk");brand.Margin=new Thickness(1,0,0,24);DockPanel.SetDock(brand,Dock.Top);rail.Children.Add(brand);
+        var brand=PanelUI.Brand.Lockup(logo,29);
+        SurfaceTheme.Brand(brand,"RailInk");brand.Margin=new Thickness(1,0,0,24);DockPanel.SetDock(brand,Dock.Top);rail.Children.Add(brand);
         brand.Name="SidebarBrand";
         brand.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
         double railWidth=Math.Max(256,Math.Ceiling(brand.DesiredSize.Width+rail.Margin.Left+rail.Margin.Right+12));
         grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(railWidth)});
         grid.ColumnDefinitions.Add(new ColumnDefinition());
-        rail.Children.Add(side);var railBorder=new Border{BorderBrush=Ui.Paint("#302735"),BorderThickness=new Thickness(0,0,1,0),Child=rail};railBorder.SetResourceReference(Border.BackgroundProperty,"Rail");railBorder.SetResourceReference(TextBlock.ForegroundProperty,"RailInk");grid.Children.Add(railBorder);
+        rail.Children.Add(side);var railBorder=new Border{BorderThickness=new Thickness(0,0,1,0),Child=rail};railBorder.SetResourceReference(Border.BorderBrushProperty,"CardEdge");railBorder.SetResourceReference(Border.BackgroundProperty,"Rail");railBorder.SetResourceReference(TextBlock.ForegroundProperty,"RailInk");grid.Children.Add(railBorder);
         var main=new DockPanel{Margin=new Thickness(25,20,21,13)};Grid.SetColumn(main,1);grid.Children.Add(main);DockPanel.SetDock(top,Dock.Top);main.Children.Add(top);
         notice.Margin=new Thickness(3,8,2,0);notice.MaxHeight=45;notice.TextTrimming=TextTrimming.CharacterEllipsis;DockPanel.SetDock(notice,Dock.Bottom);main.Children.Add(notice);
         scroller.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;scroller.HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled;scroller.Content=pages;main.Children.Add(scroller);
@@ -101,7 +101,7 @@ internal sealed partial class Desktop {
         tray=new Forms.NotifyIcon();trayIcon=TrayIcon();
         tray.Icon=trayIcon;tray.Text="5qdPanel";tray.MouseClick+=delegate(object sender,Forms.MouseEventArgs e){if(e.Button==Forms.MouseButtons.Left)Ui.Guard(ToggleTray);};tray.Visible=true;
         ThemeApply();Draw();SetWidget();if(!fromTask)Window.Show();else new WindowInteropHelper(Window).EnsureHandle();timer.Start();SyncTasks();
-        if(!fromTask){StartSounds();Fire("open");if(data.Restore)foreach(var e in P.Programs.Where(e=>P.Previous.Contains(e.Id)))runner.Queue(e,e.Delay);}
+        if(!fromTask){Fire("open");if(data.Restore)foreach(var e in P.Programs.Where(e=>P.Previous.Contains(e.Id)))runner.Queue(e,e.Delay);}
         if(logon)Fire("logon");
         Record(null,"Профиль «"+P.Name+"» открыт");
     }
@@ -131,6 +131,9 @@ internal sealed partial class Desktop {
         var brand=(StackPanel)LogicalTreeHelper.FindLogicalNode(shell.Window,"SidebarBrand");
         var name=(FrameworkElement)brand.Children[brand.Children.Count-1];
         var rail=(DockPanel)brand.Parent;
+        var mark=(FrameworkElement)brand.Children[1];
+        if(Math.Abs(mark.TranslatePoint(new Point(),brand).Y-name.TranslatePoint(new Point(),brand).Y)>1)
+            throw new IOException("Wordmark alignment");
         if(name.ActualWidth<=0 || name.TranslatePoint(new Point(name.ActualWidth,0),rail).X>rail.ActualWidth-4)
             throw new IOException("Sidebar clips the wordmark");
     }
@@ -147,13 +150,9 @@ internal sealed partial class Desktop {
         var upgraded=Store.Clone(s);
         upgraded.Themes.Add(new Theme{Id="iris",Name="Ирис",Accent="#5451DB",End="#A897FF",Button="#5749C2"});
         upgraded.Active.Theme="iris";Store.RetireIris(upgraded);Store.Validate(upgraded);
-        if(upgraded.Themes.Count!=1||upgraded.Active.Theme!="5qdPanel")throw new IOException("Theme migration");
-        upgraded.Music.File=Store.Id()+".mp3";upgraded.Voice.File=Store.Id()+".m4a";upgraded.Voice.Enabled=false;
-        upgraded.Decal.Id=Store.Id();upgraded.Decal.Scale=.23;upgraded.GifPercent=75;
-        var copy=Store.Clone(upgraded);Store.Validate(copy);
-        if(copy.Voice.Enabled||copy.Decal.Scale!=.23||copy.GifPercent!=75||copy.Music.File!=upgraded.Music.File)throw new IOException("Media settings");
-        copy.Music.File="../sound.mp3";
-        try{Store.Validate(copy);throw new IOException("Unsafe sound path");}catch(InvalidDataException){}
+        if(upgraded.Themes.Count!=4||upgraded.Active.Theme!="5qdPanel")throw new IOException("Theme migration");
+        Store.AddPresets(upgraded);Store.Validate(upgraded);
+        if(upgraded.Themes.Count!=4)throw new IOException("Duplicate presets");
         var shell=new Desktop(s,null);
         shell.ThemeApply();
         var picker=new ComboBox{ItemsSource=new[]{"Один","Два"},SelectedIndex=0};
@@ -179,27 +178,29 @@ internal sealed partial class Desktop {
            ((MenuItem)context.Items[0]).Foreground!=context.FindResource("MenuInk"))
             throw new IOException("Context menu theme");
         context.IsOpen=false;probe.Close();s.Colors.MenuBackground="";s.Colors.TitleBackground="";shell.ThemeApply();
+        string current=s.Active.Theme;
+        foreach(var theme in s.Themes){
+            s.Active.Theme=theme.Id;shell.ThemeApply();shell.Draw();
+            if(theme.Id=="5qdPanel"){
+                var resources=Application.Current.Resources;
+                if(resources["TrackSurface"]!=resources["ControlSurface"]||resources["TrackEdge"]!=resources["Outline"]||
+                   resources["TrackActive"]!=resources["ActiveSurface"])throw new IOException("Switch palette mismatch");
+            }
+            if(theme.Id=="preset-white"){
+                foreach(string key in new[]{"AppInk","TitleInk","MenuInk","RailInk","NavInk","ActionInk","#FFFFFF","#BCAFC9"})
+                    if(((SolidColorBrush)Application.Current.FindResource(key)).Color!=Colors.Black)
+                        throw new IOException("White theme ink: "+key);
+            }
+        }
+        s.Active.Theme=current;shell.ThemeApply();
         foreach(string name in shell.nav){shell.page=name;shell.Draw();if(shell.pages.Children.Count==0)throw new IOException(name);}
         shell.Window.Show();
         CheckPanelLayout(shell);
-        if(shell.custom==null||!shell.custom.Animated||!shell.animationClock.IsRunning)throw new IOException("Built-in GIF");
-        for(int n=0;n<4;n++)shell.custom.Advance();
-        s.GifPercent=200;shell.WallpaperVisibility();
-        if(shell.FrameDuration()!=15)throw new IOException("GIF speed");
-        s.GifPercent=100;
-        shell.displayed="";shell.decalImage.Source=Ui.Picture(Ui.Resource("logo.png"));
-        shell.PositionSticker();shell.Window.UpdateLayout();
-        var original=shell.box;
-        shell.originBox=original;shell.edgeX=1;shell.edgeY=0;shell.DragSticker(new Vector(35,0));
-        if(!shell.layer.IsHitTestVisible||shell.box.Width<=original.Width||Math.Abs(shell.box.Width/shell.box.Height-original.Width/original.Height)>.001)throw new IOException("Sticker scale");
-        shell.originBox=shell.box;shell.edgeX=0;shell.DragSticker(new Vector(-10000,-10000));
-        if(shell.box.Left!=0||shell.box.Top!=0)throw new IOException("Sticker bounds");
-        shell.CancelSticker();shell.decalImage.Source=null;
-        if(shell.layer.IsHitTestVisible||shell.draft!=null||s.Decal.Scale!=.36)throw new IOException("Sticker lock");
+        var still=shell.backdrop.Background as ImageBrush;
+        if(still==null||!still.IsFrozen||still.HasAnimatedProperties)throw new IOException("Static background");
+        shell.Window.Hide();shell.Window.Show();
+        if(shell.backdrop.Background!=still)throw new IOException("Wallpaper reloaded on show");
         if(!(Application.Current.FindResource("ColorSlider") is Style)||Swatches.Any(x=>!Store.ColorOk(x)))throw new IOException("Palette");
-        Console.WriteLine("Passed theme migration, media settings, sticker movement, resizing and lock, palette and GIF speed.");
-        s.AnimateWallpaper=false;shell.WallpaperVisibility();
-        if(shell.animationClock.IsRunning)throw new IOException("Pause GIF");
         s.PanelTop=true;shell.ApplyPin();
         if(!shell.Window.Topmost || (string)shell.fullPin.ToolTip!=(string)shell.compactPin.ToolTip)throw new IOException("Pin state");
         var remove=RemoveButton("Test",delegate{});
@@ -211,40 +212,29 @@ internal sealed partial class Desktop {
         shell.Window.WindowState=WindowState.Maximized;CheckPanelLayout(shell);
         shell.compactSwitch.IsChecked=true;
         shell.compactSwitch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        if(shell.compactRows.Children.Count!=s.Active.Programs.Count || shell.fullView.Visibility!=Visibility.Collapsed ||
+        if(shell.Window.ShowInTaskbar||shell.compactRows.Children.Count!=s.Active.Programs.Count || shell.fullView.Visibility!=Visibility.Collapsed ||
            shell.Window.WindowStyle!=WindowStyle.None || !shell.Window.AllowsTransparency || shell.restoreSwitch.IsChecked!=true)
             throw new IOException("Compact window and switch");
         CheckPanelLayout(shell);
         var work=shell.MonitorWork();
-        if(Math.Abs(shell.Window.Left-Math.Max(work.Left,work.Right-shell.Window.Width-12))>2 ||
-           Math.Abs(shell.Window.Top-Math.Max(work.Top,work.Bottom-shell.Window.Height-12))>2)throw new IOException("Compact docking");
+        if(Math.Abs(shell.Window.Left-Math.Max(work.Left,work.Right-shell.Window.Width))>2 ||
+           Math.Abs(shell.Window.Top-Math.Max(work.Top,work.Bottom-shell.Window.Height))>2)throw new IOException("Compact docking");
         if(shell.closeCompact==null || shell.quietCompact==null)throw new IOException("Missing compact controls");
-        if(!shell.Window.Topmost||shell.animationClock.IsRunning)throw new IOException("Compact preferences lost");
+        if(!shell.Window.Topmost||shell.backdrop.Background!=still)throw new IOException("Compact preferences lost");
         foreach(int percent in ZoomLevels){
             s.CompactPercent=percent;shell.ResizeCompact();CheckPanelLayout(shell);
+            if(Math.Abs(shell.Window.Left+shell.Window.Width-work.Right)>1 ||
+               Math.Abs(shell.Window.Top+shell.Window.Height-work.Bottom)>1)throw new IOException("Zoom lost corner");
             if(Math.Abs(shell.Window.Width-360*shell.effectiveScale)>1 || shell.effectiveScale>percent/100.0 ||
                shell.compactPin.ActualWidth<=0||shell.closeCompact.ActualWidth<=0)throw new IOException("Compact zoom layout");
         }
         s.CompactPercent=100;shell.ResizeCompact();
         s.PanelTop=false;shell.ApplyPin();
         if(shell.Window.Topmost)throw new IOException("Unpin");
-        s.AnimateWallpaper=true;shell.WallpaperVisibility();
-        if(!shell.animationClock.IsRunning)throw new IOException("Resume GIF");
-        var gif=new Wallpaper(Convert.FromBase64String("R0lGODlhAgACAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQABAAAACwAAAAAAgACAAACAoRRACH5BAAJAAAALAAAAAACAAIAgAAA/wAAAAIChFEAOw=="));
-        if(!gif.Animated||gif.Delay!=40)throw new IOException("GIF first delay");
-        gif.Advance();
-        if(gif.Delay!=90)throw new IOException("GIF second delay");
-        var sample=new int[4];
-        ((System.Windows.Media.Imaging.BitmapSource)gif.Brush.ImageSource).CopyPixels(sample,8,0);
-        if(sample[0]!=unchecked((int)0xff0000ff))throw new IOException("GIF blue frame");
-        shell.SetWallpaper("test",gif);CheckPanelLayout(shell);
-        s.AnimateWallpaper=false;shell.WallpaperVisibility();
-        if(shell.animationClock.IsRunning||shell.backdrop.Background!=gif.Brush)throw new IOException("Custom GIF pause");
-        s.AnimateWallpaper=true;
-        Console.WriteLine("Passed pin, animated wallpaper, pause, delete alignment and compact zoom checks.");
-        shell.SetWallpaper("solid",null);
+        Console.WriteLine("Passed pin, fixed background, delete alignment and compact zoom checks.");
+        s.Wallpaper="solid";shell.LoadWallpaper();
         if(shell.backdrop.Background!=null)throw new IOException("Solid surface");
-        shell.LoadWallpaper();CheckPanelLayout(shell);
+        s.Wallpaper="builtin";shell.LoadWallpaper();CheckPanelLayout(shell);
         bool sawSettings=false;
         shell.Window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate{
             var dialog=shell.Window.OwnedWindows.OfType<Window>().FirstOrDefault(w=>w.IsVisible);
@@ -255,7 +245,7 @@ internal sealed partial class Desktop {
         if(!sawSettings || !shell.compact)throw new IOException("Compact settings must preserve mode");
         shell.restoreSwitch.IsChecked=false;
         shell.restoreSwitch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        if(shell.fullView.Visibility!=Visibility.Visible || shell.Window.MinWidth!=725 || shell.compactSwitch.IsChecked!=false)
+        if(!shell.Window.ShowInTaskbar||shell.fullView.Visibility!=Visibility.Visible || shell.Window.MinWidth!=725 || shell.compactSwitch.IsChecked!=false)
             throw new IOException("Full view restore");
         shell.quitting=true;shell.runner.Dispose();shell.Window.Close();
     }
@@ -270,7 +260,7 @@ internal sealed partial class Desktop {
         quitting=true;timer.Stop();if(widget!=null)widget.Close();if(tray!=null){tray.Visible=false;tray.Dispose();}if(trayIcon!=null)trayIcon.Dispose();
         runner.Dispose();Motion.Close(Window,delegate{Window.Close();Application.Current.Shutdown();});
     }
-    void ThemeApply(){ApplyPin();SurfaceTheme.Apply(T);var res=Application.Current.Resources;res["Accent"]=Ui.Paint(T.Accent);res["End"]=Ui.Paint(T.End);res["Outline"]=Ui.Gradient(T.Accent,T.End);PanelUI.Feedback.Install(res,SystemParameters.ClientAreaAnimation,SystemParameters.HighContrast,(Color)ColorConverter.ConvertFromString(T.Glow));LoadWallpaper();}
+    void ThemeApply(){SurfaceTheme.Apply(T);ApplyPin();var res=Application.Current.Resources;PanelUI.Feedback.Install(res,SystemParameters.ClientAreaAnimation,SystemParameters.HighContrast,(Color)ColorConverter.ConvertFromString(T.Glow));LoadWallpaper();}
     void Switch(Profile p){
         if(p==P)return;foreach(var r in P.Rules)r.PendingUtc=0;
         foreach(var e in P.Programs)runner.Cancel(e);data.Current=p.Id;Save();runner.Detect(P.Programs);KeysApply();ThemeApply();Draw();SetWidget();
@@ -278,26 +268,31 @@ internal sealed partial class Desktop {
     void Draw(){
         if(rendering)return;rendering=true;
         try {
-            RefreshSticker();
+            if(!compact)compactRows.Children.Clear();
             side.Children.Clear();top.Children.Clear();pages.Children.Clear();status.Clear();
             if(compact){DrawCompact();TrayMenu();return;}
             var caption=Ui.Text("Профиль",12,"#BCAFC9");caption.Foreground=SurfaceTheme.Contrast(T.Sidebar);side.Children.Add(caption);
             var picker=new ComboBox{ItemsSource=data.Profiles.ToList(),SelectedItem=P,Margin=new Thickness(2,5,2,2)};picker.SelectionChanged+=delegate{if(!rendering&&picker.SelectedItem!=null)Ui.Guard(delegate{Switch((Profile)picker.SelectedItem);});};side.Children.Add(picker);
             var pb=Ui.Button("Управление профилями",Profiles);pb.FontSize=12;pb.Padding=new Thickness(4,5,4,5);pb.Margin=new Thickness(2,2,2,16);side.Children.Add(pb);
             for(int i=0;i<nav.Length;i++){string key=nav[i];var b=Ui.Button("",delegate{page=key;search="";scroller.ScrollToHome();Draw();});
-                var line=new StackPanel{Orientation=Orientation.Horizontal};var glyph=(TextBlock)Ui.Glyph(glyphs[i],15);glyph.Foreground=key==page?Brushes.White:SurfaceTheme.Contrast(T.Sidebar);line.Children.Add(glyph);var label=Ui.Text(key,14,"#FFFFFF");label.Foreground=key==page?Brushes.White:SurfaceTheme.Contrast(T.Sidebar);label.Margin=new Thickness(10,0,0,0);line.Children.Add(label);
-                b.Content=line;b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Background=Ui.Paint(key==page?"#292034":T.Sidebar);b.Padding=new Thickness(12,9,10,9);b.BorderBrush=key==page?Ui.Paint(T.Accent):Brushes.Transparent;side.Children.Add(b);}
+                var line=new StackPanel{Orientation=Orientation.Horizontal};var glyph=(TextBlock)Ui.Glyph(glyphs[i],15);glyph.Foreground=SurfaceTheme.Get(key==page?"NavInk":"RailInk");line.Children.Add(glyph);var label=Ui.Text(key,14,"#FFFFFF");label.Foreground=SurfaceTheme.Get(key==page?"NavInk":"RailInk");label.Margin=new Thickness(10,0,0,0);line.Children.Add(label);
+                b.Content=line;b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Background=SurfaceTheme.Get(key==page?"NavSelected":"Rail");b.Padding=new Thickness(12,9,10,9);b.BorderBrush=key==page?Ui.Paint(T.Accent):Brushes.Transparent;side.Children.Add(b);}
             var quiet=Ui.QuietButton(T,P.Quiet,ToggleQuiet);DockPanel.SetDock(quiet,Dock.Right);top.Children.Add(quiet);top.Children.Add(Ui.Title(page,27));top.Margin=new Thickness(0,0,0,15);
             switch(page){case "Приложения":Programs();break;case "Пространства":Groups();break;case "Автоматизация":Scheduler();break;case "Сеансы":Sessions();break;case "Кастомизация":Appearance();break;case "Настройки":Preferences();break;default:Journal();break;}
             TrayMenu();
         }finally{rendering=false;}
     }
-    void Refresh(){foreach(var update in status.Values.ToList())update();WidgetRows();}
+    void Refresh(){
+        if(Window.IsVisible&&Window.WindowState!=WindowState.Minimized)
+            foreach(var update in status.Values)update();
+        WidgetRows();
+    }
     void Tick(){
         if(activation.WaitOne(0))Reveal();
         if(loginSignal.WaitOne(0))Fire("logon");
         tick++;runner.Tick();
         if(tick%3==0)runner.Detect(P.Programs,true);
+        if(P.Rules.Count==0){Refresh();return;}
         long now=DateTime.UtcNow.Ticks;
         foreach(var r in P.Rules.Where(x=>x.Enabled).ToList()){
             if(r.Kind=="lifetime"){
@@ -341,7 +336,11 @@ internal sealed partial class Desktop {
     void AfterEnd(Entry e){
         foreach(var r in P.Rules.Where(x=>x.Kind=="lifetime"&&x.Target==e.Id)){r.DueUtc=0;r.PendingUtc=0;Save();}
     }
-    bool Waiting(Entry e){return runner.PendingStart(e)||P.Rules.Any(r=>r.Target==e.Id&&r.Enabled&&r.PendingUtc>0&&r.Action!="stop");}
+    bool Waiting(Entry e){
+        if(runner.PendingStart(e))return true;
+        foreach(var r in P.Rules)if(r.Target==e.Id&&r.Enabled&&r.PendingUtc>0&&r.Action!="stop")return true;
+        return false;
+    }
     void Toggle(Entry e){
         if(String.IsNullOrEmpty(e.Path)){Edit(e);return;}
         if(runner.Active(e)||Waiting(e)){

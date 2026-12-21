@@ -245,9 +245,13 @@ public sealed class Engine {
                 if(!ours)continue;
                 string xml=t.Xml,user=def.Principal.UserId;
                 if(next!=null){
-                    if((string)def.RegistrationInfo.Source!=PanelUI.Compatibility.LegacyName+"."+P.Key || (int)def.Actions.Count!=1)continue;
+                    string source=def.RegistrationInfo.Source;
+                    if(String.IsNullOrEmpty(source)||!source.EndsWith("."+P.Key,StringComparison.Ordinal)||(int)def.Actions.Count!=1)continue;
                     dynamic action=def.Actions.Item(1);
                     if(!Paths.Equal((string)action.Path,Target(old)))continue;
+                    Guid rule;
+                    if(!Guid.TryParseExact(name,"N",out rule)||!System.Text.RegularExpressions.Regex.IsMatch((string)action.Arguments??"","^--wake [a-fA-F0-9]{32} "+name+"$"))continue;
+                    def.RegistrationInfo.Source="5qdPanel."+P.Key;
                     action.Path=Target(next);action.WorkingDirectory=Path.GetDirectoryName(Target(next));
                     string description=def.RegistrationInfo.Description;
                     if(description!=null)def.RegistrationInfo.Description=description.Replace("|"+Target(old)+"|","|"+Target(next)+"|");
@@ -294,7 +298,7 @@ public sealed class Engine {
             Report(2,"prepare");
             if(next!=null){
                 ValidateDirectory(next.directory);
-                if(old!=null&&(!Paths.Equal(old.directory,next.directory)||new Version(P.version)<new Version(old.product.version)))throw new IOException("Upgrade path or version mismatch.");
+                if(old!=null&&(!Paths.Equal(old.directory,next.directory)||!P.CanUpgradeFrom(old.product)))throw new IOException("Upgrade path or version mismatch.");
                 if(old==null&&Directory.Exists(next.directory)&&Directory.EnumerateFileSystemEntries(next.directory).Any())throw new IOException("The destination must be empty.");
                 foreach(var volume in DiskNeeds(next.directory,old!=null,true))if(new DriveInfo(volume.Key).AvailableFreeSpace<volume.Value)throw new IOException("Insufficient free disk space: "+volume.Key);
                 if(old!=null){

@@ -25,8 +25,8 @@ internal sealed partial class Desktop {
         b.ToolTip = label;
         AutomationProperties.SetName(b, label);
         b.Width = 34; b.Height = 27; b.Padding = new Thickness(0); b.Margin = new Thickness(2,0,2,0);
-        b.Background = Ui.Paint("#211B2C");
-        b.Foreground = Brushes.White;
+        b.SetResourceReference(Control.BackgroundProperty,"ControlSurface");
+        b.SetResourceReference(Control.ForegroundProperty,"AppInk");
         return b;
     }
 
@@ -41,18 +41,9 @@ internal sealed partial class Desktop {
 
     void BuildFrame(Grid content) {
         PanelFrame.Attach(Window,delegate{return compact;},delegate{return 53*effectiveScale;});
-        var wallpaper = new ImageBrush(Ui.Picture(Ui.Resource("panel-background.png"))) {
-            TileMode = TileMode.None, Stretch = Stretch.UniformToFill,
-            AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center, Opacity = .33
-        };
-        wallpaper.Freeze();
-        // One non-interactive surface for both modes. Keep the original pixels
-        // cached and let WPF crop to the viewport on every resize/DPI change.
-        RenderOptions.SetBitmapScalingMode(backdrop, BitmapScalingMode.HighQuality);
-        builtin=wallpaper;backdrop.Background = wallpaper;
-        Window.IsVisibleChanged+=delegate{WallpaperVisibility();};
-        Window.StateChanged+=delegate{WallpaperVisibility();};
-        Window.Closed+=delegate{FreeWallpaper();};
+        RenderOptions.SetBitmapScalingMode(backdrop,BitmapScalingMode.HighQuality);
+        Window.IsVisibleChanged+=delegate{if(Window.IsVisible)Refresh();};
+        Window.StateChanged+=delegate{if(Window.WindowState!=WindowState.Minimized)Refresh();};
         frame.Children.Add(backdrop);
         var title = new DockPanel { Height = 38 };
         title.SetResourceReference(Panel.BackgroundProperty, "TitleSurface");
@@ -80,7 +71,7 @@ internal sealed partial class Desktop {
         var titleLabel=PanelUI.Brand.Word("5qdPanel",16,Brushes.White);
         titleLabel.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"TitleInk");
         var titleBrand = new StackPanel { Orientation=Orientation.Horizontal, Margin=new Thickness(9,0,0,0) };
-        titleBrand.Children.Add(new Image { Source=logo, Width=27, Height=27, Margin=new Thickness(0,0,6,0) });
+        titleBrand.Children.Add(new Image { Source=logo, Width=24, Height=24, Margin=new Thickness(0,0,6,4) });
         titleBrand.Children.Add(titleLabel); title.Children.Add(titleBrand);
         var full = new DockPanel();
         DockPanel.SetDock(title,Dock.Top); full.Children.Add(title); full.Children.Add(content);
@@ -100,25 +91,27 @@ internal sealed partial class Desktop {
         }
         restoreSwitch=ModeSwitch(true);
         DockPanel.SetDock(restoreSwitch,Dock.Right); header.Children.Add(restoreSwitch);
-        var wordmark = PanelUI.Brand.Lockup(logo,34,25,"Panel",15);
+        var wordmark = PanelUI.Brand.Lockup(logo,25);
+        SurfaceTheme.Brand(wordmark,"AppInk");
         header.Children.Add(new Viewbox{Child=wordmark,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,6,0)}); DockPanel.SetDock(header,Dock.Top);
         compactView.Children.Add(header);
         compactView.Children.Add(new ScrollViewer { Content=compactRows, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled });
         compactView.Visibility=Visibility.Collapsed;
-        frame.Children.Add(compactView); Window.Content=frame;BuildSticker(title,titleBrand);
+        frame.Children.Add(compactView); Window.Content=frame;
     }
 
     void SetCompact(bool enable) {
         if(enable == compact)return;
-        CancelSticker();
         if(enable) {
             wasMaximized=Window.WindowState==WindowState.Maximized;
             fullBounds=wasMaximized ? Window.RestoreBounds : new Rect(Window.Left,Window.Top,Window.Width,Window.Height);
             var work=MonitorWork();
             Window.WindowState=WindowState.Normal;
             Window.MinWidth=0; Window.MinHeight=0; Window.ResizeMode=ResizeMode.NoResize;
+            Window.ShowInTaskbar=false;
             CompactSize(work,true);
         } else {
+            Window.ShowInTaskbar=true;
             Window.ResizeMode=ResizeMode.CanResize;
             Window.MinWidth=725; Window.MinHeight=485; Window.Width=fullBounds.Width; Window.Height=fullBounds.Height;
             Window.Left=fullBounds.Left; Window.Top=fullBounds.Top;
@@ -135,12 +128,12 @@ internal sealed partial class Desktop {
     }
 
     void DrawCompact() {
-        quietCompact.Content=Ui.QuietMark();
+        quietCompact.Content=Ui.QuietMark(SurfaceTheme.Get(P.Quiet?"ActionInk":"AppInk"));
         if(!String.IsNullOrEmpty(T.QuietIcon)){
             try{quietCompact.Content=new Image{Source=Ui.Picture(Convert.FromBase64String(T.QuietIcon),32),Width=16,Height=16};}
             catch(FormatException){}catch(System.IO.IOException){}catch(NotSupportedException){}
         }
-        quietCompact.Background=P.Quiet ? Ui.Gradient(T.Button,T.Accent) : Ui.Paint("#211B2C");
+        quietCompact.Background=SurfaceTheme.Get(P.Quiet?"ActiveSurface":"ControlSurface");
         quietCompact.ToolTip=P.Quiet?"Не беспокоить · выключить":"Не беспокоить · включить";
         AutomationProperties.SetName(quietCompact,(string)quietCompact.ToolTip);
         compactRows.Children.Clear();

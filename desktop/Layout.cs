@@ -23,13 +23,14 @@ internal static class Ui {
     internal static Window Owner(){return Application.Current==null?null:Application.Current.Windows.OfType<Window>().FirstOrDefault(w=>w.IsActive&&w.IsVisible);}
     internal static bool Ask(string text){return PanelUI.Notice.Show(Owner(),"Подтверждение",text,"Да","Отмена");}
     internal static void Warn(string text){PanelUI.Notice.Show(Owner(),"5qdPanel",text,"Понятно",null);}
-    internal static Grid QuietMark(){
-        var grid=new Grid{Width=17,Height=17};grid.Children.Add(new System.Windows.Shapes.Ellipse{Stroke=Brushes.White,StrokeThickness=1.8});grid.Children.Add(new Border{Background=Brushes.White,Width=9,Height=2,CornerRadius=new CornerRadius(1)});return grid;
+    internal static Grid QuietMark(Brush ink=null){
+        ink=ink??SurfaceTheme.Get("AppInk");
+        var grid=new Grid{Width=17,Height=17};grid.Children.Add(new System.Windows.Shapes.Ellipse{Stroke=ink,StrokeThickness=1.8});grid.Children.Add(new Border{Background=ink,Width=9,Height=2,CornerRadius=new CornerRadius(1)});return grid;
     }
     internal static WrapPanel Row(params UIElement[] elements){var p=new WrapPanel{Margin=new Thickness(0,5,0,8)};foreach(var e in elements)p.Children.Add(e);return p;}
-    internal static Border Card(UIElement content){var card=new Border{Child=content,Background=Paint("#151218"),BorderBrush=Paint("#38303F"),SnapsToDevicePixels=true,UseLayoutRounding=true,BorderThickness=new Thickness(1.5),CornerRadius=new CornerRadius(11),Padding=new Thickness(14.5,11.5,14.5,11.5),Margin=new Thickness(0,0,0,9)};SurfaceTheme.DarkText(card);return card;}
+    internal static Border Card(UIElement content){var card=new Border{Child=content,Background=SurfaceTheme.Get("CardSurface"),BorderBrush=SurfaceTheme.Get("CardEdge"),SnapsToDevicePixels=true,UseLayoutRounding=true,BorderThickness=new Thickness(1.5),CornerRadius=new CornerRadius(11),Padding=new Thickness(14.5,11.5,14.5,11.5),Margin=new Thickness(0,0,0,9)};return card;}
     internal static DockPanel Pair(UIElement left,UIElement right){var p=new DockPanel();DockPanel.SetDock(right,Dock.Right);p.Children.Add(right);p.Children.Add(left);return p;}
-    internal static UIElement Glyph(string code,double size=16){return new TextBlock{Text=code,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=size,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center};}
+    internal static UIElement Glyph(string code,double size=16){return new TextBlock{Text=code,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=size,Foreground=SurfaceTheme.Get("AppInk"),VerticalAlignment=VerticalAlignment.Center};}
     internal static ImageSource Picture(byte[] bytes,int width=0){
         using(var s=new MemoryStream(bytes)){var b=new BitmapImage();b.BeginInit();if(width>0)b.DecodePixelWidth=width;b.CacheOption=BitmapCacheOption.OnLoad;b.StreamSource=s;b.EndInit();b.Freeze();return b;}
     }
@@ -45,11 +46,11 @@ internal static class Ui {
         box.ContextMenu=menu;return box;
     }
     internal static Button QuietButton(Theme t,bool on,Action click){
-        var b=Button("",click);b.Padding=new Thickness(11,7,13,7);b.Background=on?Gradient(t.Button,t.Accent):Paint(t.Button);
+        var b=Button("",click);b.Padding=new Thickness(11,7,13,7);b.Background=SurfaceTheme.Get(on?"ActiveSurface":"ActionSurface");
         var row=new StackPanel{Orientation=Orientation.Horizontal};UIElement icon=null;
         if(t.QuietIcon.Length!=0){try{icon=new Image{Source=Picture(Convert.FromBase64String(t.QuietIcon),32),Width=18,Height=18};}catch(Exception){}}
-        if(icon==null)icon=QuietMark();
-        row.Children.Add(icon);var label=Text(on?"Не беспокоить · вкл":"Не беспокоить",13,"#FFFFFF");label.Margin=new Thickness(8,0,0,0);row.Children.Add(label);b.Content=row;SurfaceTheme.DarkText(b);return b;
+        if(icon==null)icon=QuietMark(SurfaceTheme.Get("ActionInk"));
+        row.Children.Add(icon);var label=Text(on?"Не беспокоить · вкл":"Не беспокоить",13,"ActionInk");label.Margin=new Thickness(8,0,0,0);row.Children.Add(label);b.Content=row;return b;
     }
 }
 internal sealed class FormBox {

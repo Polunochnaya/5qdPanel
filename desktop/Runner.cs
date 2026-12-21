@@ -53,7 +53,7 @@ internal sealed class Runner : IDisposable {
     readonly Dictionary<string,Pending> waiting=new Dictionary<string,Pending>();
     readonly Dictionary<string,DateTime> externalRestarts=new Dictionary<string,DateTime>();
     readonly HashSet<string> external=new HashSet<string>();
-    static string JobName(Entry e){return @"Local\"+PanelUI.Compatibility.LegacyName+"-"+WindowsIdentity.GetCurrent().User.Value+"-"+e.Id;}
+    static string JobName(Entry e){return @"Local\5qdPanel-"+WindowsIdentity.GetCurrent().User.Value+"-"+e.Id;}
     internal bool Owns(Entry e){return running.ContainsKey(e.Id);}
     internal bool PendingStart(Entry e){return waiting.ContainsKey(e.Id)||externalRestarts.ContainsKey(e.Id);}
     internal bool Other(Entry e){return external.Contains(e.Id);}
@@ -67,14 +67,27 @@ internal sealed class Runner : IDisposable {
         }
     }
     internal void Detect(IEnumerable<Entry> apps,bool notify=false){
-        var previous=new HashSet<string>(external);var entries=apps.ToList();
+        var entries=apps as IList<Entry>??apps.ToList();
+        var paths=new Dictionary<string,List<Entry>>(StringComparer.OrdinalIgnoreCase);
+        foreach(var entry in entries){
+            if(Owns(entry)||String.IsNullOrEmpty(entry.Path)||!String.Equals(Path.GetExtension(entry.Path),".exe",StringComparison.OrdinalIgnoreCase))continue;
+            string name=Path.GetFileNameWithoutExtension(entry.Path);
+            List<Entry> group;
+            if(!paths.TryGetValue(name,out group))paths[name]=group=new List<Entry>();
+            group.Add(entry);
+        }
+        if(paths.Count==0&&external.Count==0)return;
+        var previous=notify?new HashSet<string>(external):null;
+        // A single snapshot for the profile. Resolve full paths only for matching names.
+        var processes=paths.Count==0?null:Process.GetProcesses();
         external.Clear();
-        var paths=entries.Where(e=>!Owns(e)&&!String.IsNullOrEmpty(e.Path)&&String.Equals(Path.GetExtension(e.Path),".exe",StringComparison.OrdinalIgnoreCase)).ToList();
-        foreach(var group in paths.GroupBy(e=>Path.GetFileNameWithoutExtension(e.Path),StringComparer.OrdinalIgnoreCase)){
-            foreach(var proc in System.Diagnostics.Process.GetProcessesByName(group.Key))using(proc){
-                try{if(proc.SessionId!=SessionId)continue;string actual=proc.MainModule.FileName;foreach(var e in group)if(String.Equals(Path.GetFullPath(e.Path),actual,StringComparison.OrdinalIgnoreCase))external.Add(e.Id);}
-                catch(Win32Exception){} catch(InvalidOperationException){}
-            }
+        if(processes!=null)foreach(var proc in processes)using(proc){
+            try{
+                List<Entry> group;
+                if(!paths.TryGetValue(proc.ProcessName,out group)||proc.SessionId!=SessionId)continue;
+                string actual=proc.MainModule.FileName;
+                foreach(var e in group)if(String.Equals(Path.GetFullPath(e.Path),actual,StringComparison.OrdinalIgnoreCase))external.Add(e.Id);
+            }catch(Win32Exception){} catch(InvalidOperationException){} catch(NotSupportedException){}
         }
         if(notify)foreach(var e in entries){
             if(Other(e)&&!previous.Contains(e.Id)&&Started!=null)Started(e);
@@ -158,7 +171,7 @@ internal sealed class Runner : IDisposable {
     }
     internal void Tick(){
         long now=DateTime.UtcNow.Ticks;
-        foreach(var r in running.Values.ToList()){
+        if(running.Count>0)foreach(var r in running.Values.ToList()){
             if(!r.Alive()){
                 uint code=0;if(r.Process!=IntPtr.Zero)Win.GetExitCodeProcess(r.Process,out code);
                 running.Remove(r.Entry.Id);r.Dispose();Log(r.Entry,"завершена · код "+code);
@@ -168,12 +181,12 @@ internal sealed class Runner : IDisposable {
 
             if(r.Background){Windows(r,false);if(DateTime.UtcNow.Ticks>=r.Deadline)r.Background=false;}
         }
-        foreach(var id in externalRestarts.Keys.ToList()){
+        if(externalRestarts.Count>0)foreach(var id in externalRestarts.Keys.ToList()){
             var e=currentEntries().FirstOrDefault(x=>x.Id==id);
             if(e==null||DateTime.UtcNow>=externalRestarts[id]){externalRestarts.Remove(id);if(e!=null)Log(e,"перезапуск отменён: приложение ещё не закрылось");continue;}
             if(!Other(e)){externalRestarts.Remove(id);Queue(e,0);}
         }
-        foreach(var p in waiting.Values.Where(x=>x.Due<=now).ToList())if(waiting.ContainsKey(p.App.Id)){try{Start(p.App,p.Attempts);}catch(Exception){}}
+        if(waiting.Count>0)foreach(var p in waiting.Values.Where(x=>x.Due<=now).ToList())if(waiting.ContainsKey(p.App.Id)){try{Start(p.App,p.Attempts);}catch(Exception){}}
     }
     public void Dispose(){foreach(var r in running.Values)r.Dispose();running.Clear();waiting.Clear();}
 }

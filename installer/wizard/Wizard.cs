@@ -33,7 +33,7 @@ public sealed class Wizard {
         cancel=(Button)w.FindName("Cancel");next=(Button)w.FindName("Next");back=(Button)w.FindName("Back");
         var img=new BitmapImage();using(var stream=new MemoryStream(logo)){img.BeginInit();img.CacheOption=BitmapCacheOption.OnLoad;img.StreamSource=stream;img.EndInit();img.Freeze();}
         var mark=PanelUI.Brand.ShellIcon(img);
-        ((ContentControl)w.FindName("Brand")).Content=PanelUI.Brand.Lockup(mark,46,34,"Panel",26);
+        ((ContentControl)w.FindName("Brand")).Content=PanelUI.Brand.Lockup(img,34);
         w.Icon=mark;
         w.SourceInitialized+=delegate{PanelUI.Caption.Apply(w,Color.FromRgb(11,10,14),Colors.White);};
         if(remove){

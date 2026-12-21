@@ -21,7 +21,7 @@ APP_REFS = ('mscorlib', 'System', 'System.Core', 'System.Xml', 'System.Xaml',
             'Microsoft.CSharp', 'System.Windows.Forms', 'System.Drawing',
             'System.Web.Extensions', 'PresentationCore', 'PresentationFramework', 'WindowsBase')
 SETUP_REFS = APP_REFS + ('System.IO.Compression',)
-DESKTOP_RES = {'panel-drift.gif': ASSETS/'panel-drift.gif', 'panel-background.png': ASSETS/'panel-background.png', 'Style.xaml': DESKTOP/'Style.xaml', 'logo.png': ASSETS/'logo.png', 'wordmarks.xaml': ASSETS/'wordmarks.xaml', 'logo.ico': ASSETS/'logo.ico'}
+DESKTOP_RES = {'pattern-mask.png': ASSETS/'pattern-mask.png', 'Style.xaml': DESKTOP/'Style.xaml', 'logo.png': ASSETS/'logo.png', 'wordmarks.xaml': ASSETS/'wordmarks.xaml', 'logo.ico': ASSETS/'logo.ico'}
 SETUP_RES = {'window.xaml': WIZARD/'window.xaml', **{k: DESKTOP_RES[k] for k in ('logo.png', 'logo.ico', 'wordmarks.xaml')}}
 
 
@@ -78,6 +78,8 @@ def compile_gui(csc, refs_dir, output, folder, references, resources, behavior_t
             '/optimize+', '/utf8output', '/codepage:65001', '/out:'+str(output),
             '/win32icon:'+str(ASSETS/'logo.ico'),
             '/win32manifest:'+str(ROOT/'installer/native/app.manifest')]
+    if csc[-1].endswith('csc.dll'):
+        args.extend(['/deterministic+', '/pathmap:'+str(ROOT)+'=/_/src'])
     args.extend('/reference:'+str(refs_dir/(name+'.dll')) for name in references)
     args.extend('/resource:'+str(file)+','+name for name, file in resources.items())
     if behavior_test:

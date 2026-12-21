@@ -50,4 +50,17 @@ jobs:
         run: |
           $hash = (Get-FileHash dist/5qdPanel.setup.exe -Algorithm SHA256).Hash
           $version = (Get-Content desktop/product.json -Raw | ConvertFrom-Json).version
-          gh release create "v$version" dist/5qdPanel.setup.exe --target $env:GITHUB_SHA --title "5qdPanel $version" --notes "Windows 11 x64. Закрепление поверх окон, масштаб компактной панели, плавно движущийся фон 5QUAD с отключением анимации, выровненные крестики и увеличенный значок установщика. [Руководство](https://github.com/Polunochnaya/5qdPanel#readme). SHA-256: $hash"
+          Copy-Item dist/5qdPanel.setup.exe dist/5qdPanel.exe
+          $notes = @"
+          Панель запуска для Windows 11 x64. Скачайте **5qdPanel.exe** и пройдите установку. Для обновления сначала выберите **Выйти** в меню трея и оставьте текущую папку установки.
+
+          В разделе **Приложения** нажмите **Добавить** и выберите программу. Запускайте её переключателем справа. Чтобы открыть несколько программ вместе, создайте группу в разделе **Пространства**.
+
+          [Как пользоваться панелью](https://github.com/Polunochnaya/5qdPanel#readme)
+
+          **SHA-256** $hash
+          "@
+          gh release create "v$version" dist/5qdPanel.exe --target $env:GITHUB_SHA --latest --title "5qdPanel $version" --notes $notes
+          if ($LASTEXITCODE) { throw 'Release creation failed' }
+          gh release download "v$version" --pattern '5qdPanel.exe' --dir verified
+          if ($LASTEXITCODE -or (Get-FileHash verified/5qdPanel.exe).Hash -ne $hash) { throw 'Published file mismatch' }

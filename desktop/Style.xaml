@@ -4,9 +4,9 @@
  <ControlTemplate x:Key="PanelWindow" TargetType="Window">
   <Border Background="{TemplateBinding Background}"><AdornerDecorator><ContentPresenter/></AdornerDecorator></Border>
  </ControlTemplate>
- <Style TargetType="Window"><Setter Property="Background" Value="#0B0A0E"/><Setter Property="Foreground" Value="#F8F5FF"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="14"/></Style>
+ <Style TargetType="Window"><Setter Property="Background" Value="{DynamicResource AppSurface}"/><Setter Property="Foreground" Value="{DynamicResource AppInk}"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="14"/></Style>
  <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
- <Style TargetType="Button"><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Background" Value="#101014"/><Setter Property="BorderBrush" Value="{DynamicResource Outline}"/><Setter Property="BorderThickness" Value="1.6"/><Setter Property="Padding" Value="14,7"/><Setter Property="Margin" Value="3"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+ <Style TargetType="Button"><Setter Property="Foreground" Value="{DynamicResource AppInk}"/><Setter Property="Background" Value="{DynamicResource ButtonSurface}"/><Setter Property="BorderBrush" Value="{DynamicResource Outline}"/><Setter Property="BorderThickness" Value="1.6"/><Setter Property="Padding" Value="14,7"/><Setter Property="Margin" Value="3"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
     <Grid Background="Transparent">
      <Grid x:Name="Face" Style="{DynamicResource PressFace}">
       <Border x:Name="Halo" Style="{DynamicResource HoverRing}" CornerRadius="9"/>
@@ -16,17 +16,17 @@
     <ControlTemplate.Triggers>
  <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value=".38"/></Trigger>
  </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
- <Style TargetType="TextBox"><Setter Property="Background" Value="#19161F"/><Setter Property="Foreground" Value="White"/><Setter Property="CaretBrush" Value="White"/><Setter Property="BorderBrush" Value="#6D557E"/><Setter Property="Padding" Value="8,6"/><Setter Property="MinHeight" Value="32"/><Setter Property="Margin" Value="0,0,0,5"/></Style>
+ <Style TargetType="TextBox"><Setter Property="Background" Value="{DynamicResource FieldSurface}"/><Setter Property="Foreground" Value="{DynamicResource AppInk}"/><Setter Property="CaretBrush" Value="{DynamicResource AppInk}"/><Setter Property="BorderBrush" Value="{DynamicResource FieldEdge}"/><Setter Property="Padding" Value="8,6"/><Setter Property="MinHeight" Value="32"/><Setter Property="Margin" Value="0,0,0,5"/></Style>
  <Style TargetType="CheckBox"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
  <DockPanel Background="Transparent"><Grid Background="Transparent" DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,8,0">
      <Grid x:Name="Face" Style="{DynamicResource PressFace}">
       <Border x:Name="Halo" Style="{DynamicResource HoverRing}" CornerRadius="5"/>
       <Border x:Name="Box" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource Outline}" Background="{DynamicResource MenuSurface}">
- <Path x:Name="Mark" Data="M 2 7 L 6 11 L 13 3" Stroke="White" StrokeThickness="2" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/></Border>
+ <Path x:Name="Mark" Data="M 2 7 L 6 11 L 13 3" Stroke="{DynamicResource CheckInk}" StrokeThickness="2" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/></Border>
      </Grid>
     </Grid>
  <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/></DockPanel>
- <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="#6345BE"/><Setter TargetName="Mark" Property="Opacity" Value="1"/>
+ <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource CheckedSurface}"/><Setter TargetName="Mark" Property="Opacity" Value="1"/>
  <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Mark" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.14" FillBehavior="Stop"/></Storyboard></BeginStoryboard></Trigger.EnterActions></Trigger>
  
  <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger></ControlTemplate.Triggers>
@@ -119,13 +119,13 @@
  <Grid Background="Transparent">
      <Grid x:Name="Face" Style="{DynamicResource PressFace}">
       <Border x:Name="Halo" Style="{DynamicResource HoverRing}" CornerRadius="15"/>
-      <Border x:Name="Track" SnapsToDevicePixels="True" UseLayoutRounding="True" Background="#211B2C" BorderBrush="#826E98" BorderThickness="1.6" CornerRadius="14">
- <Ellipse x:Name="Knob" Fill="#F9F6FF" Width="18" Height="18" Margin="3.4,0" HorizontalAlignment="Left">
+      <Border x:Name="Track" SnapsToDevicePixels="True" UseLayoutRounding="True" Background="{DynamicResource TrackSurface}" BorderBrush="{DynamicResource TrackEdge}" BorderThickness="1.6" CornerRadius="14">
+ <Ellipse x:Name="Knob" Fill="{DynamicResource AppInk}" Width="18" Height="18" Margin="3.4,0" HorizontalAlignment="Left">
  <Ellipse.RenderTransform><TranslateTransform/></Ellipse.RenderTransform></Ellipse></Border>
      </Grid>
     </Grid>
  <ControlTemplate.Triggers>
- <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource Outline}"/>
+ <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource TrackActive}"/><Setter TargetName="Knob" Property="Fill" Value="{DynamicResource TrackInk}"/>
  <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="22" Duration="0:0:0.18" DecelerationRatio="0.8"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
  <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.18" DecelerationRatio="0.8"/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger>
 </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
@@ -134,7 +134,7 @@
    <Setter Property="Template"><Setter.Value>
     <ControlTemplate TargetType="Slider">
      <Grid Background="Transparent">
-      <Border Background="#393242" Height="5" CornerRadius="2.5"/>
+      <Border Background="{DynamicResource FieldEdge}" Height="5" CornerRadius="2.5"/>
       <Track x:Name="PART_Track">
        <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="5" Background="{DynamicResource Outline}" CornerRadius="2.5"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
        <Track.Thumb><Thumb Width="16" Cursor="Hand"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="16" Height="16" Fill="White" StrokeThickness="2" Stroke="{DynamicResource Accent}"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>

@@ -32,7 +32,7 @@ internal static class Notice {
             Content=new TextBlock { Text=message, FontSize=15, Foreground=ink, TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,14,4,19) } });
         var row=new StackPanel { Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right };
         if(cancel!=null)row.Children.Add(new Button{Content=cancel,IsCancel=true,IsDefault=true,MinWidth=92});
-        var yes=new Button{Content=accept,MinWidth=92,IsDefault=cancel==null,Background=new SolidColorBrush(Color.FromRgb(95,55,167)),Foreground=Brushes.White};
+        var yes=new Button{Content=accept,MinWidth=92,IsDefault=cancel==null,Background=dialog.TryFindResource("ActionSurface") as Brush??new SolidColorBrush(Color.FromRgb(95,55,167)),Foreground=dialog.TryFindResource("ActionInk") as Brush??Brushes.White};
         yes.Click+=delegate{dialog.DialogResult=true;};
         row.Children.Add(yes);stack.Children.Add(row);
         dialog.Content=new Border { BorderBrush=brush, Background=bg, BorderThickness=new Thickness(1.6),CornerRadius=new CornerRadius(14),Padding=new Thickness(22,16,19,17),Child=stack };

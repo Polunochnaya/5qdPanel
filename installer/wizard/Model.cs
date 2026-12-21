@@ -15,6 +15,11 @@ public sealed class Item { public string path; public long size; public string s
 public sealed class Product {
     public string id, name, version, entry;
     public Item[] files;
+    // Manifests from the test series omit this field and deserialize as zero.
+    public int series;
+    public bool CanUpgradeFrom(Product old) {
+        return Key==old.Key && (series>old.series || (series==old.series && new Version(version)>=new Version(old.version)));
+    }
     [ScriptIgnore] public string Key { get { return Guid.Parse(id).ToString("D"); } }
     [ScriptIgnore] public string Base { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UtilitySetup",Key); } }
     public string Data(bool roaming) {
@@ -22,7 +27,7 @@ public sealed class Product {
     }
     public void Validate() {
         Guid guid; Version ver;
-        if(!Guid.TryParseExact(id,"D",out guid) || guid==Guid.Empty || !Version.TryParse(version,out ver) ||
+        if(series<0 || !Guid.TryParseExact(id,"D",out guid) || guid==Guid.Empty || !Version.TryParse(version,out ver) ||
            String.IsNullOrWhiteSpace(name) || name.Length>80 || !Paths.Relative(name) || name.Contains("/") ||
            files==null || files.Length==0 || files.Length>100000 || !Paths.Relative(entry) || !entry.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Invalid product manifest.");
